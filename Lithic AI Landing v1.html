@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8" />
+<title>Lithic AI — Análisis lítico asistido. El arqueólogo sigue siendo el autor.</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="De 10 semanas de trabajo de escritorio a 2. Lithic AI asiste la clasificación tecno-morfológica del material lítico. Vos audítás, corregís y firmás. Sin reemplazar tu criterio." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0b; --surface: #121214; --surface-hi: #17171a; --surface-2: #1a1a1e;
+    --line: #26262b; --line-hi: #35353c;
+    --text: #e8e6e1; --dim: #a6a29a; --mute: #6b6860;
+    --bronze: #c8956c; --bronze-hi: #d9a684; --bronze-soft: rgba(200,149,108,0.12);
+    --green: #9cbf8a; --amber: #d9a24f; --red: #d97c7c;
+    --f-display: 'Fraunces', serif;
+    --f-body: 'Inter', sans-serif;
+    --f-mono: 'JetBrains Mono', monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--f-body); -webkit-font-smoothing: antialiased; }
+  a { color: inherit; text-decoration: none; }
+  button { font-family: inherit; cursor: pointer; border: none; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 40px; }
+  @media (max-width: 720px) { .wrap { padding: 0 24px; } }
+
+  /* ───── Nav ───── */
+  .nav { position: sticky; top: 0; z-index: 50; background: rgba(10,10,11,0.82); backdrop-filter: saturate(140%) blur(14px); border-bottom: 1px solid var(--line); }
+  .nav-inner { display: flex; align-items: center; gap: 32px; padding: 18px 0; }
+  .logo { display: inline-flex; align-items: center; gap: 12px; color: var(--text); }
+  .logo-sym { flex-shrink: 0; }
+  .wordmark { font-family: var(--f-display); font-weight: 400; font-size: 22px; letter-spacing: -0.015em; display: inline-flex; align-items: baseline; gap: 7px; line-height: 1; }
+  .wordmark .ai { font-family: var(--f-mono); font-size: 9px; letter-spacing: 0.2em; color: var(--bronze); text-transform: uppercase; font-weight: 500; transform: translateY(-4px); }
+  .nav-links { display: flex; gap: 28px; flex: 1; margin-left: 16px; }
+  .nav-links a { font-size: 13px; color: var(--dim); transition: color .15s; }
+  .nav-links a:hover { color: var(--text); }
+  .lang { display: inline-flex; background: var(--surface); border: 1px solid var(--line); padding: 3px; font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.14em; }
+  .lang button { padding: 5px 10px; color: var(--mute); background: transparent; border: 0; font: inherit; letter-spacing: inherit; }
+  .lang button.on { background: var(--bronze-soft); color: var(--bronze); }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; font-size: 13px; font-weight: 500; letter-spacing: -0.005em; transition: background .15s, color .15s, border-color .15s; border: 1px solid transparent; }
+  .btn-primary { background: var(--bronze); color: var(--bg); }
+  .btn-primary:hover { background: var(--bronze-hi); }
+  .btn-ghost { background: transparent; color: var(--text); border-color: var(--line-hi); }
+  .btn-ghost:hover { border-color: var(--text); }
+  .btn-arrow::after { content: '→'; font-family: var(--f-mono); font-size: 14px; transition: transform .15s; }
+  .btn-arrow:hover::after { transform: translateX(3px); }
+  @media (max-width: 860px) { .nav-links { display: none; } }
+
+  /* ───── Hero ───── */
+  .hero { padding: 96px 0 80px; position: relative; overflow: hidden; }
+  .hero-eyebrow { font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--bronze); display: inline-flex; align-items: center; gap: 12px; }
+  .hero-eyebrow::before { content: ''; width: 24px; height: 1px; background: var(--bronze); }
+  .hero h1 { font-family: var(--f-display); font-weight: 300; font-size: clamp(44px, 6.8vw, 96px); line-height: 1.02; letter-spacing: -0.03em; margin: 28px 0 0; max-width: 14ch; text-wrap: pretty; }
+  .hero h1 em { font-style: italic; color: var(--bronze); font-weight: 300; }
+  .hero-lead { font-size: clamp(16px, 1.4vw, 19px); line-height: 1.6; color: var(--dim); max-width: 56ch; margin: 40px 0 0; text-wrap: pretty; }
+  .hero-ctas { display: flex; gap: 14px; margin-top: 44px; flex-wrap: wrap; }
+  .hero-meta { margin-top: 48px; display: flex; gap: 32px; flex-wrap: wrap; font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.14em; color: var(--mute); text-transform: uppercase; }
+  .hero-meta span::before { content: '▪'; color: var(--bronze); margin-right: 8px; }
+
+  /* ───── Hero screenshot ───── */
+  .hero-visual { margin-top: 72px; position: relative; }
+  .mock { background: linear-gradient(180deg, var(--surface) 0%, var(--bg) 100%); border: 1px solid var(--line); border-bottom: 0; overflow: hidden; }
+  .mock-chrome { display: flex; align-items: center; gap: 10px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+  .mock-dots { display: flex; gap: 6px; }
+  .mock-dots span { width: 10px; height: 10px; border-radius: 50%; background: var(--line-hi); }
+  .mock-url { flex: 1; text-align: center; font-family: var(--f-mono); font-size: 11px; color: var(--mute); }
+  .mock-body { padding: 24px 28px 32px; background: var(--bg); }
+  .mock-head { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-bottom: 18px; border-bottom: 1px solid var(--line); margin-bottom: 24px; }
+  .mock-nav { display: flex; gap: 22px; font-size: 12px; color: var(--dim); }
+  .mock-nav span.active { color: var(--text); border-bottom: 2px solid var(--bronze); padding-bottom: 4px; }
+  .mock-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 22px; }
+  .mock-stat { border: 1px solid var(--line); padding: 16px 18px; }
+  .mock-stat-label { font-family: var(--f-mono); font-size: 9px; letter-spacing: 0.18em; color: var(--mute); text-transform: uppercase; }
+  .mock-stat-value { font-family: var(--f-display); font-size: 32px; font-weight: 300; letter-spacing: -0.02em; margin: 8px 0 2px; }
+  .mock-stat-delta { font-size: 11px; color: var(--dim); }
+  .mock-table { border: 1px solid var(--line); font-size: 12px; }
+  .mock-row { display: grid; grid-template-columns: 70px 1.3fr 1fr 0.8fr 0.7fr 70px; padding: 10px 16px; border-bottom: 1px solid var(--line); align-items: center; }
+  .mock-row:last-child { border-bottom: 0; }
+  .mock-row.head { background: var(--surface); font-family: var(--f-mono); font-size: 9px; letter-spacing: 0.16em; color: var(--mute); text-transform: uppercase; }
+  .mock-row .id { font-family: var(--f-mono); color: var(--bronze); font-size: 11px; }
+  .mock-row .dim { color: var(--dim); }
+  .mock-row .pct { font-family: var(--f-mono); font-size: 11px; text-align: right; }
+  .mock-row .st { text-align: right; }
+  .mock-row .st span { font-family: var(--f-mono); font-size: 9px; letter-spacing: 0.12em; padding: 3px 8px; text-transform: uppercase; border: 1px solid; }
+  .mock-row .st .ok { color: var(--green); border-color: var(--green); }
+  .mock-row .st .rev { color: var(--amber); border-color: var(--amber); }
+  .mock-row .st .no { color: var(--red); border-color: var(--red); }
+  .mock-caption { position: absolute; bottom: -28px; left: 0; right: 0; text-align: center; font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.14em; color: var(--mute); text-transform: uppercase; }
+
+  /* ───── Sections ───── */
+  section.band { padding: 120px 0; border-top: 1px solid var(--line); }
+  .band-head { max-width: 780px; margin-bottom: 64px; }
+  .band-eyebrow { font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--bronze); }
+  .band-title { font-family: var(--f-display); font-weight: 300; font-size: clamp(32px, 4.2vw, 54px); line-height: 1.08; letter-spacing: -0.02em; margin: 16px 0 0; text-wrap: pretty; }
+  .band-title em { font-style: italic; color: var(--bronze); font-weight: 300; }
+  .band-lead { font-size: 17px; line-height: 1.65; color: var(--dim); margin: 20px 0 0; max-width: 56ch; }
+
+  /* ───── Cómo funciona ───── */
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+  @media (max-width: 860px) { .steps { grid-template-columns: 1fr; } }
+  .step { border: 1px solid var(--line); padding: 32px 30px 36px; position: relative; min-height: 340px; display: flex; flex-direction: column; }
+  .step-n { font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.24em; color: var(--bronze); }
+  .step h3 { font-family: var(--f-display); font-weight: 400; font-size: 26px; letter-spacing: -0.01em; margin: 14px 0 10px; }
+  .step p { font-size: 14px; line-height: 1.6; color: var(--dim); margin: 0; }
+  .step-visual { margin-top: auto; padding-top: 28px; }
+  .step-visual svg { width: 100%; height: auto; }
+
+  /* ───── Comparativa ───── */
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--line); }
+  @media (max-width: 720px) { .compare { grid-template-columns: 1fr; } }
+  .compare-col { padding: 40px 40px 44px; }
+  .compare-col + .compare-col { border-left: 1px solid var(--line); }
+  @media (max-width: 720px) { .compare-col + .compare-col { border-left: 0; border-top: 1px solid var(--line); } }
+  .compare-col.on { background: linear-gradient(180deg, rgba(200,149,108,0.04), transparent 30%); }
+  .compare-tag { font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--mute); }
+  .compare-tag.on { color: var(--bronze); }
+  .compare-title { font-family: var(--f-display); font-weight: 300; font-size: 36px; letter-spacing: -0.02em; margin: 10px 0 28px; }
+  .compare-big { font-family: var(--f-display); font-weight: 300; font-size: 96px; letter-spacing: -0.04em; line-height: 0.9; margin: 0 0 8px; }
+  .compare-big .unit { font-family: var(--f-body); font-size: 22px; font-weight: 400; color: var(--dim); margin-left: 10px; letter-spacing: -0.01em; }
+  .compare-sub { font-size: 14px; color: var(--dim); margin: 0 0 32px; }
+  .compare-ul { list-style: none; padding: 0; margin: 0; }
+  .compare-ul li { display: flex; gap: 14px; padding: 10px 0; font-size: 14px; line-height: 1.5; color: var(--text); border-bottom: 1px dashed var(--line); }
+  .compare-ul li:last-child { border-bottom: 0; }
+  .compare-ul .mk { font-family: var(--f-mono); font-size: 9px; letter-spacing: 0.14em; color: var(--mute); margin-top: 4px; min-width: 22px; text-transform: uppercase; }
+  .compare-ul .mk.good { color: var(--green); }
+  .compare-ul .mk.bad { color: var(--red); }
+  .savings { margin-top: 44px; padding: 24px 28px; border: 1px solid var(--bronze); background: var(--bronze-soft); display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+  .savings-label { font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--bronze); }
+  .savings-num { font-family: var(--f-display); font-weight: 300; font-size: 44px; letter-spacing: -0.02em; color: var(--text); }
+  .savings-note { font-size: 13px; color: var(--dim); max-width: 32ch; }
+
+  /* ───── Metodología ───── */
+  .method-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+  @media (max-width: 860px) { .method-grid { grid-template-columns: 1fr; } }
+  .method-cell { background: var(--bg); padding: 32px 30px 34px; }
+  .method-author { font-family: var(--f-display); font-weight: 400; font-style: italic; font-size: 22px; margin: 0; color: var(--bronze); letter-spacing: -0.01em; }
+  .method-work { font-family: var(--f-mono); font-size: 11px; color: var(--mute); letter-spacing: 0.08em; margin: 6px 0 18px; }
+  .method-desc { font-size: 14px; line-height: 1.6; color: var(--dim); margin: 0; }
+
+  /* ───── Piezas reales + screenshot ───── */
+  .split { display: grid; grid-template-columns: 1fr 1.1fr; gap: 40px; align-items: stretch; }
+  @media (max-width: 860px) { .split { grid-template-columns: 1fr; } }
+  .split-img { border: 1px solid var(--line); background: var(--surface); padding: 40px; display: flex; align-items: center; justify-content: center; min-height: 440px; position: relative; }
+  .split-img svg { max-width: 100%; height: auto; }
+  .split-caption { position: absolute; bottom: 20px; left: 20px; right: 20px; font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.14em; color: var(--mute); text-transform: uppercase; }
+  .split-panel { border: 1px solid var(--line); padding: 40px 40px 44px; display: flex; flex-direction: column; gap: 20px; }
+  .split-quote { font-family: var(--f-display); font-weight: 400; font-style: italic; font-size: 22px; line-height: 1.45; color: var(--text); margin: 8px 0 0; letter-spacing: -0.005em; text-wrap: pretty; border-left: 2px solid var(--bronze); padding-left: 20px; }
+  .split-kv { display: grid; grid-template-columns: 140px 1fr; gap: 12px 20px; font-size: 13px; margin-top: auto; padding-top: 24px; border-top: 1px solid var(--line); }
+  .split-kv dt { font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.16em; color: var(--mute); text-transform: uppercase; margin: 0; }
+  .split-kv dd { color: var(--dim); margin: 0; }
+
+  /* ───── CTA final ───── */
+  .cta-final { padding: 120px 0 120px; border-top: 1px solid var(--line); text-align: center; background: radial-gradient(ellipse at 50% 120%, var(--bronze-soft) 0%, transparent 50%); }
+  .cta-final h2 { font-family: var(--f-display); font-weight: 300; font-size: clamp(40px, 5.5vw, 72px); line-height: 1.04; letter-spacing: -0.02em; margin: 0 0 24px; max-width: 22ch; margin-left: auto; margin-right: auto; }
+  .cta-final h2 em { font-style: italic; color: var(--bronze); font-weight: 300; }
+  .cta-final p { font-size: 17px; line-height: 1.6; color: var(--dim); max-width: 52ch; margin: 0 auto 40px; }
+  .cta-final .btns { display: inline-flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+  .cta-final-meta { margin-top: 28px; font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.16em; color: var(--mute); text-transform: uppercase; }
+
+  /* ───── Footer ───── */
+  footer { border-top: 1px solid var(--line); padding: 40px 0 56px; }
+  .foot { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 40px; }
+  @media (max-width: 860px) { .foot { grid-template-columns: 1fr 1fr; } }
+  .foot h4 { font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.22em; color: var(--mute); text-transform: uppercase; margin: 0 0 16px; font-weight: 500; }
+  .foot a, .foot span { display: block; font-size: 13px; color: var(--dim); padding: 4px 0; transition: color .15s; }
+  .foot a:hover { color: var(--text); }
+  .foot-about { font-size: 13px; line-height: 1.6; color: var(--dim); margin: 14px 0 0; max-width: 38ch; }
+  .foot-bottom { margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.14em; color: var(--mute); text-transform: uppercase; flex-wrap: wrap; gap: 14px; }
+
+  /* ───── [en] translations toggle via data attribute ───── */
+  html[lang="en"] [data-es] { display: none; }
+  html[lang="es"] [data-en] { display: none; }
+</style>
+</head>
+<body>
+
+<!-- ───── NAV ───── -->
+<nav class="nav">
+  <div class="wrap nav-inner">
+    <a class="logo" href="#top">
+      <svg class="logo-sym" width="28" height="28" viewBox="0 0 48 48" fill="none">
+        <path d="M24 4 L41 14 L38 36 L13 42 L6 22 Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+        <path d="M24 4 L18 22" stroke="#c8956c" stroke-width="1.5" stroke-linecap="round" />
+        <path d="M41 14 L21 23" stroke="#c8956c" stroke-width="1.5" stroke-linecap="round" />
+        <path d="M6 22 L17 24" stroke="#c8956c" stroke-width="1.5" stroke-linecap="round" />
+        <circle cx="19" cy="23" r="1.8" fill="#c8956c" />
+      </svg>
+      <span class="wordmark">Lithic<span class="ai">AI</span></span>
+    </a>
+    <div class="nav-links">
+      <a href="#method" data-es>Metodología</a><a href="#method" data-en>Method</a>
+      <a href="#how" data-es>Cómo funciona</a><a href="#how" data-en>How it works</a>
+      <a href="#compare" data-es>Resultados</a><a href="#compare" data-en>Results</a>
+    </div>
+    <div class="lang" role="group" aria-label="Idioma">
+      <button class="on" onclick="setLang('es')">ES</button>
+      <button onclick="setLang('en')">EN</button>
+    </div>
+    <a class="btn btn-primary btn-arrow" href="https://web-one-tau-13.vercel.app" target="_blank" rel="noopener">
+      <span data-es>Probar demo</span><span data-en>Try demo</span>
+    </a>
+  </div>
+</nav>
+
+<!-- ───── HERO ───── -->
+<section id="top" class="hero">
+  <div class="wrap">
+    <div class="hero-eyebrow">
+      <span data-es>Análisis lítico asistido · 2026</span>
+      <span data-en>AI-assisted lithic analysis · 2026</span>
+    </div>
+
+    <h1 data-es>La IA clasifica. <em>Vos firmás</em> el informe.</h1>
+    <h1 data-en>AI classifies. <em>You sign</em> the report.</h1>
+
+    <p class="hero-lead" data-es>
+      Lithic AI lee, mide y clasifica el material lítico siguiendo Andrefsky, Aschero e Inizan. Después te lo pasa — con todas las observaciones trazadas — para que lo audites, corrijas y entregues. El criterio profesional sigue siendo tuyo. Solo te devolvemos las diez semanas de escritorio.
+    </p>
+    <p class="hero-lead" data-en>
+      Lithic AI reads, measures and classifies lithic material following Andrefsky, Aschero and Inizan. Then hands it over — every observation traceable — so you audit, correct and sign. Professional judgment stays with you. We just give back the ten weeks of desk work.
+    </p>
+
+    <div class="hero-ctas">
+      <a class="btn btn-primary btn-arrow" href="https://web-one-tau-13.vercel.app" target="_blank" rel="noopener">
+        <span data-es>Probar demo gratis</span><span data-en>Try free demo</span>
+      </a>
+      <a class="btn btn-ghost" href="#how">
+        <span data-es>Ver cómo funciona</span><span data-en>See how it works</span>
+      </a>
+    </div>
+
+    <div class="hero-meta">
+      <span data-es>Sin tarjeta de crédito</span><span data-en>No credit card</span>
+      <span data-es>Datos locales, exportación abierta</span><span data-en>Local data, open export</span>
+      <span data-es>LATAM · España</span><span data-en>LATAM · Spain</span>
+    </div>
+
+    <!-- Screenshot mock -->
+    <div class="hero-visual">
+      <div class="mock">
+        <div class="mock-chrome">
+          <div class="mock-dots"><span></span><span></span><span></span></div>
+          <div class="mock-url">app.lithic.ai/proyectos/TBA-2026-003</div>
+          <div style="width: 60px;"></div>
+        </div>
+        <div class="mock-body">
+          <div class="mock-head">
+            <div>
+              <div style="font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.18em; color: var(--mute); text-transform: uppercase;">Proyecto TBA-2026-003</div>
+              <div style="font-family: var(--f-display); font-size: 26px; font-weight: 300; letter-spacing: -0.02em; margin-top: 6px;">Sitio Las Cuevas III · Sector B</div>
+            </div>
+            <nav class="mock-nav">
+              <span>Inicio</span><span class="active">Base de datos</span><span>Analizar</span><span>Informe</span>
+            </nav>
+          </div>
+          <div class="mock-grid">
+            <div class="mock-stat"><div class="mock-stat-label">Piezas</div><div class="mock-stat-value">847</div><div class="mock-stat-delta">+42 esta semana</div></div>
+            <div class="mock-stat"><div class="mock-stat-label">Completitud</div><div class="mock-stat-value">73%</div><div class="mock-stat-delta">12 campos faltantes</div></div>
+            <div class="mock-stat"><div class="mock-stat-label">Clasificadas IA</div><div class="mock-stat-value">619</div><div class="mock-stat-delta">228 a auditar</div></div>
+            <div class="mock-stat"><div class="mock-stat-label">Informe CMN</div><div class="mock-stat-value">68%</div><div class="mock-stat-delta">Borrador listo</div></div>
+          </div>
+          <div class="mock-table">
+            <div class="mock-row head">
+              <div>ID</div><div>Clasificación</div><div>Materia prima</div><div>Medidas</div><div style="text-align:right">Comp.</div><div style="text-align:right">Estado</div>
+            </div>
+            <div class="mock-row">
+              <div class="id">L-0001</div><div>Lasca secundaria</div><div class="dim">Sílex beige rosáceo</div><div class="dim" style="font-family: var(--f-mono); font-size: 11px;">38×24×8 mm</div><div class="pct" style="color: var(--green)">100%</div><div class="st"><span class="ok">OK</span></div>
+            </div>
+            <div class="mock-row">
+              <div class="id">L-0002</div><div>Lasca primaria</div><div class="dim">Sílex grisáceo</div><div class="dim" style="font-family: var(--f-mono); font-size: 11px;">42×28×11 mm</div><div class="pct">79%</div><div class="st"><span class="rev">Rev.</span></div>
+            </div>
+            <div class="mock-row">
+              <div class="id">L-0003</div><div>Desecho cortical</div><div class="dim">Obsidiana</div><div class="dim" style="font-family: var(--f-mono); font-size: 11px;">22×18×5 mm</div><div class="pct" style="color: var(--green)">100%</div><div class="st"><span class="ok">OK</span></div>
+            </div>
+            <div class="mock-row">
+              <div class="id">L-0004</div><div>Núcleo agotado</div><div class="dim">Sílex grisáceo</div><div class="dim" style="font-family: var(--f-mono); font-size: 11px;">56×48×38 mm</div><div class="pct" style="color: var(--amber)">56%</div><div class="st"><span class="rev">Rev.</span></div>
+            </div>
+            <div class="mock-row">
+              <div class="id">L-0005</div><div>Punta fragmentada</div><div class="dim">Sílex beige</div><div class="dim" style="font-family: var(--f-mono); font-size: 11px;">—</div><div class="pct" style="color: var(--red)">33%</div><div class="st"><span class="no">Falta</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="mock-caption">
+        <span data-es>La vista de base de datos en Lithic AI · Una pieza de ejemplo</span>
+        <span data-en>Database view in Lithic AI · One sample piece</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───── CÓMO FUNCIONA ───── -->
+<section id="how" class="band">
+  <div class="wrap">
+    <div class="band-head">
+      <div class="band-eyebrow"><span data-es>Cómo funciona</span><span data-en>How it works</span></div>
+      <h2 class="band-title" data-es>Tres pasos. <em>Cero magia.</em> Todo auditable.</h2>
+      <h2 class="band-title" data-en>Three steps. <em>Zero magic.</em> Fully auditable.</h2>
+      <p class="band-lead" data-es>Cada clasificación IA queda marcada. Si no la aprobás, no aparece en el informe. Nunca hay una "respuesta final" que no haya pasado por vos.</p>
+      <p class="band-lead" data-en>Every AI classification is flagged. If you don't approve it, it won't appear in the report. No "final answer" ever bypasses you.</p>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div class="step-n">01</div>
+        <h3 data-es>Cargás fotos y contexto</h3><h3 data-en>Upload photos and context</h3>
+        <p data-es>Subís las fotos de campo y los datos de contexto (sitio, sector, coordenadas). Lithic AI lee cada pieza, aplica escala, detecta borde, talón y filo.</p>
+        <p data-en>Upload field photos and context (site, sector, coordinates). Lithic AI reads each piece, applies scale, detects edge, butt, and working edge.</p>
+        <div class="step-visual">
+          <svg viewBox="0 0 280 120" fill="none">
+            <rect x="20" y="20" width="70" height="80" stroke="#26262b" stroke-width="1"/>
+            <rect x="100" y="20" width="70" height="80" stroke="#26262b" stroke-width="1"/>
+            <rect x="180" y="20" width="70" height="80" stroke="#c8956c" stroke-width="1.5"/>
+            <circle cx="215" cy="60" r="14" stroke="#c8956c" stroke-width="1.2" fill="none"/>
+            <path d="M55 45 L55 75 M40 60 L70 60" stroke="#6b6860" stroke-width="1"/>
+            <path d="M135 45 L135 75 M120 60 L150 60" stroke="#6b6860" stroke-width="1"/>
+            <text x="20" y="115" font-family="JetBrains Mono" font-size="9" fill="#6b6860" letter-spacing="1">IMG_001</text>
+            <text x="100" y="115" font-family="JetBrains Mono" font-size="9" fill="#6b6860" letter-spacing="1">IMG_002</text>
+            <text x="180" y="115" font-family="JetBrains Mono" font-size="9" fill="#c8956c" letter-spacing="1">PROCESANDO</text>
+          </svg>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-n">02</div>
+        <h3 data-es>La IA propone clasificación</h3><h3 data-en>AI proposes classification</h3>
+        <p data-es>Aplica Andrefsky para lascas, Aschero para diacríticos, Inizan para láminas. Devuelve cada clasificación con nivel de confianza y la referencia metodológica.</p>
+        <p data-en>Applies Andrefsky to flakes, Aschero to diacritics, Inizan to blades. Returns each classification with confidence level and method reference.</p>
+        <div class="step-visual">
+          <svg viewBox="0 0 280 120" fill="none">
+            <rect x="20" y="20" width="240" height="80" stroke="#26262b" stroke-width="1" fill="#121214"/>
+            <text x="32" y="42" font-family="JetBrains Mono" font-size="10" fill="#c8956c" letter-spacing="1">L-0042</text>
+            <text x="80" y="42" font-family="Inter" font-size="11" fill="#e8e6e1">Lasca secundaria</text>
+            <rect x="200" y="32" width="50" height="14" stroke="#9cbf8a" stroke-width="0.8" fill="none"/>
+            <text x="208" y="43" font-family="JetBrains Mono" font-size="8" fill="#9cbf8a" letter-spacing="1">92%</text>
+            <line x1="32" y1="58" x2="248" y2="58" stroke="#26262b" stroke-width="0.5"/>
+            <text x="32" y="78" font-family="Inter" font-size="10" fill="#a6a29a">Andrefsky 2005 · p.78</text>
+            <text x="32" y="94" font-family="Inter" font-size="9" fill="#6b6860">Confianza: dorsal 3 aristas · talón liso</text>
+          </svg>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-n">03</div>
+        <h3 data-es>Vos auditás y firmás</h3><h3 data-en>You audit and sign</h3>
+        <p data-es>Revisás cada propuesta. Aprobás, corregís o rechazás. Exportás el informe CMN, la base de datos y las láminas. Todo con tu autoría.</p>
+        <p data-en>Review each proposal. Approve, correct or reject. Export the report, database and plates. All under your authorship.</p>
+        <div class="step-visual">
+          <svg viewBox="0 0 280 120" fill="none">
+            <rect x="20" y="20" width="240" height="24" stroke="#26262b" stroke-width="1" fill="none"/>
+            <text x="32" y="36" font-family="JetBrains Mono" font-size="10" fill="#9cbf8a" letter-spacing="1">✓ 619 aprobadas</text>
+            <rect x="20" y="52" width="240" height="24" stroke="#26262b" stroke-width="1" fill="none"/>
+            <text x="32" y="68" font-family="JetBrains Mono" font-size="10" fill="#d9a24f" letter-spacing="1">⟲ 184 corregidas por vos</text>
+            <rect x="20" y="84" width="240" height="24" stroke="#c8956c" stroke-width="1.2" fill="#c8956c"/>
+            <text x="32" y="100" font-family="JetBrains Mono" font-size="10" fill="#0a0a0b" letter-spacing="2" font-weight="500">EXPORTAR INFORME CMN →</text>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───── COMPARATIVA ───── -->
+<section id="compare" class="band">
+  <div class="wrap">
+    <div class="band-head">
+      <div class="band-eyebrow"><span data-es>Antes · Después</span><span data-en>Before · After</span></div>
+      <h2 class="band-title" data-es>Un proyecto de 800 piezas. <em>Dos realidades.</em></h2>
+      <h2 class="band-title" data-en>An 800-piece project. <em>Two realities.</em></h2>
+      <p class="band-lead" data-es>Los números salen de proyectos reales de rescate en LATAM. Varía con tamaño de muestra; la diferencia de orden de magnitud se mantiene.</p>
+      <p class="band-lead" data-en>Numbers from real rescue projects in LATAM. Varies by sample size; the order of magnitude holds.</p>
+    </div>
+    <div class="compare">
+      <div class="compare-col">
+        <div class="compare-tag"><span data-es>Flujo manual tradicional</span><span data-en>Traditional manual flow</span></div>
+        <h3 class="compare-title" data-es>Diez semanas.</h3>
+        <h3 class="compare-title" data-en>Ten weeks.</h3>
+        <div class="compare-big">10<span class="unit" data-es>semanas</span><span class="unit" data-en>weeks</span></div>
+        <p class="compare-sub" data-es>Trabajo de escritorio · Sin contar relevamiento de campo</p>
+        <p class="compare-sub" data-en>Desk work only · Excludes field survey</p>
+        <ul class="compare-ul">
+          <li><span class="mk bad">—</span><span data-es>Medición manual con calibre, pieza por pieza</span><span data-en>Manual caliper measurement, piece by piece</span></li>
+          <li><span class="mk bad">—</span><span data-es>Planilla Excel reconstruida a mano cada proyecto</span><span data-en>Excel spreadsheet rebuilt from scratch each project</span></li>
+          <li><span class="mk bad">—</span><span data-es>Dibujo de láminas con calco o tablet gráfica</span><span data-en>Plate drawing by tracing or graphic tablet</span></li>
+          <li><span class="mk bad">—</span><span data-es>Informe CMN redactado desde cero</span><span data-en>Report written from scratch</span></li>
+          <li><span class="mk bad">—</span><span data-es>Riesgo alto de errores de transcripción</span><span data-en>High risk of transcription errors</span></li>
+        </ul>
+      </div>
+      <div class="compare-col on">
+        <div class="compare-tag on"><span data-es>Con Lithic AI</span><span data-en>With Lithic AI</span></div>
+        <h3 class="compare-title" data-es>Dos semanas.</h3>
+        <h3 class="compare-title" data-en>Two weeks.</h3>
+        <div class="compare-big" style="color: var(--bronze);">2<span class="unit" data-es>semanas</span><span class="unit" data-en>weeks</span></div>
+        <p class="compare-sub" data-es>Incluye auditoría y corrección manual del 100% de las clasificaciones IA</p>
+        <p class="compare-sub" data-en>Includes manual audit and correction of 100% of AI classifications</p>
+        <ul class="compare-ul">
+          <li><span class="mk good">✓</span><span data-es>Medición automática desde foto con escala</span><span data-en>Automatic measurement from photo with scale</span></li>
+          <li><span class="mk good">✓</span><span data-es>Base de datos estructurada lista para exportar</span><span data-en>Structured database, ready to export</span></li>
+          <li><span class="mk good">✓</span><span data-es>Láminas generadas automáticamente</span><span data-en>Plates generated automatically</span></li>
+          <li><span class="mk good">✓</span><span data-es>Template de informe CMN pre-poblado</span><span data-en>Report template pre-populated</span></li>
+          <li><span class="mk good">✓</span><span data-es>Trazabilidad completa de cada decisión</span><span data-en>Full traceability of every decision</span></li>
+        </ul>
+        <div class="savings">
+          <div>
+            <div class="savings-label"><span data-es>Ahorro por proyecto</span><span data-en>Savings per project</span></div>
+            <div class="savings-num">USD 5 000</div>
+          </div>
+          <div class="savings-note">
+            <span data-es>Calculado sobre honorario promedio de consultor LATAM por proyecto de rescate de mediano porte.</span>
+            <span data-en>Based on average LATAM consultant fee for a mid-size rescue project.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───── METODOLOGÍA ───── -->
+<section id="method" class="band">
+  <div class="wrap">
+    <div class="band-head">
+      <div class="band-eyebrow"><span data-es>Metodología</span><span data-en>Method</span></div>
+      <h2 class="band-title" data-es>Entrenado con los textos <em>que ya usás.</em></h2>
+      <h2 class="band-title" data-en>Trained on the texts <em>you already use.</em></h2>
+      <p class="band-lead" data-es>Lithic AI no inventa una tipología nueva. Aplica las tres referencias canónicas de análisis lítico — las mismas que citás en tus informes — y muestra la página exacta de cada decisión.</p>
+      <p class="band-lead" data-en>Lithic AI doesn't invent a new typology. It applies the three canonical lithic analysis references — the same ones you cite in your reports — and shows the exact page for each decision.</p>
+    </div>
+    <div class="method-grid">
+      <div class="method-cell">
+        <p class="method-author">Andrefsky</p>
+        <p class="method-work">Lithics · 2005 · 2nd ed.</p>
+        <p class="method-desc" data-es>Tipología de lascas y desechos. Talón, cara dorsal, terminaciones, córtex. La clasificación de piezas de producción.</p>
+        <p class="method-desc" data-en>Flake and debitage typology. Butt, dorsal face, terminations, cortex. The classification for production pieces.</p>
+      </div>
+      <div class="method-cell">
+        <p class="method-author">Aschero</p>
+        <p class="method-work">Ensayo para una clasificación morfológica · 1975</p>
+        <p class="method-desc" data-es>Los diacríticos que todo arqueólogo argentino conoce. Lámina, raedera, raspador, muesca — con sus subtipos y variantes.</p>
+        <p class="method-desc" data-en>The diacritics every Argentine archaeologist knows. Blade, scraper, end-scraper, notch — with subtypes and variants.</p>
+      </div>
+      <div class="method-cell">
+        <p class="method-author">Inizan et al.</p>
+        <p class="method-work">Technology and Terminology · 1999</p>
+        <p class="method-desc" data-es>La referencia internacional. Láminas, laminillas, cadenas operativas, terminología estandarizada en francés/inglés/castellano.</p>
+        <p class="method-desc" data-en>The international reference. Blades, bladelets, chaînes opératoires, standardized terminology in French/English/Spanish.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───── PIEZA REAL + USE CASE ───── -->
+<section class="band">
+  <div class="wrap">
+    <div class="band-head">
+      <div class="band-eyebrow"><span data-es>Un ejemplo concreto</span><span data-en>A concrete example</span></div>
+      <h2 class="band-title" data-es>De una foto de campo <em>a una ficha completa.</em></h2>
+      <h2 class="band-title" data-en>From a field photo <em>to a complete record.</em></h2>
+    </div>
+    <div class="split">
+      <div class="split-img">
+        <!-- Lítico estilizado (placeholder pieza real) -->
+        <svg viewBox="0 0 280 360" width="280" height="360" fill="none">
+          <!-- scale -->
+          <line x1="40" y1="330" x2="240" y2="330" stroke="#c8956c" stroke-width="1"/>
+          <line x1="40" y1="325" x2="40" y2="335" stroke="#c8956c" stroke-width="1"/>
+          <line x1="140" y1="325" x2="140" y2="335" stroke="#c8956c" stroke-width="1"/>
+          <line x1="240" y1="325" x2="240" y2="335" stroke="#c8956c" stroke-width="1"/>
+          <text x="140" y="350" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#c8956c" letter-spacing="1">0 ─ 5 ─ 10 cm</text>
+          <!-- lasca -->
+          <path d="M90 50 L185 45 L220 110 L235 200 L210 275 L150 300 L95 285 L65 220 L55 130 Z"
+                fill="#2a2320" stroke="#a6a29a" stroke-width="1.2"/>
+          <!-- aristas -->
+          <path d="M120 75 L150 180 L135 260" stroke="#6b6860" stroke-width="0.6" fill="none"/>
+          <path d="M150 180 L200 150" stroke="#6b6860" stroke-width="0.6" fill="none"/>
+          <path d="M150 180 L190 230" stroke="#6b6860" stroke-width="0.6" fill="none"/>
+          <!-- córtex -->
+          <ellipse cx="110" cy="90" rx="18" ry="12" fill="#3a3028" opacity="0.6"/>
+          <ellipse cx="195" cy="80" rx="12" ry="8" fill="#3a3028" opacity="0.4"/>
+          <!-- talón marker -->
+          <circle cx="137" cy="48" r="4" stroke="#c8956c" stroke-width="1.2" fill="none"/>
+          <line x1="137" y1="48" x2="137" y2="20" stroke="#c8956c" stroke-width="0.6" stroke-dasharray="2 2"/>
+          <text x="143" y="24" font-family="JetBrains Mono" font-size="9" fill="#c8956c" letter-spacing="1">Talón</text>
+          <!-- filo marker -->
+          <circle cx="218" cy="180" r="4" stroke="#c8956c" stroke-width="1.2" fill="none"/>
+          <line x1="218" y1="180" x2="265" y2="180" stroke="#c8956c" stroke-width="0.6" stroke-dasharray="2 2"/>
+          <text x="232" y="176" font-family="JetBrains Mono" font-size="9" fill="#c8956c" letter-spacing="1">Filo activo</text>
+        </svg>
+        <div class="split-caption">
+          <span data-es>Lasca secundaria · L-0042 · Detección automática</span>
+          <span data-en>Secondary flake · L-0042 · Auto-detected</span>
+        </div>
+      </div>
+      <div class="split-panel">
+        <div class="band-eyebrow" style="color: var(--bronze);">L-0042</div>
+        <p class="split-quote" data-es>Lasca secundaria de sílex beige rosáceo. Dorsal con tres aristas convergentes. Talón liso. Filo activo sobre el borde distal, sin retoque intencional.</p>
+        <p class="split-quote" data-en>Secondary flake in beige-pink chert. Dorsal with three convergent ridges. Smooth butt. Active edge on distal border, no intentional retouch.</p>
+        <dl class="split-kv">
+          <dt data-es>Materia prima</dt><dt data-en>Raw material</dt>
+          <dd data-es>Sílex beige rosáceo (RM-04)</dd><dd data-en>Beige-pink chert (RM-04)</dd>
+
+          <dt>Dimensiones</dt>
+          <dd style="font-family: var(--f-mono);">38 × 24 × 8 mm</dd>
+
+          <dt>Peso</dt>
+          <dd style="font-family: var(--f-mono);">6,4 g</dd>
+
+          <dt data-es>Referencia</dt><dt data-en>Reference</dt>
+          <dd>Andrefsky 2005 · p.78</dd>
+
+          <dt data-es>Confianza IA</dt><dt data-en>AI confidence</dt>
+          <dd style="color: var(--green); font-family: var(--f-mono);">92% · Auditada</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───── CTA FINAL ───── -->
+<section class="cta-final">
+  <div class="wrap">
+    <h2 data-es>Probala con una pieza real.<br/><em>Sin instalación. Sin compromiso.</em></h2>
+    <h2 data-en>Try it with a real piece.<br/><em>No install. No commitment.</em></h2>
+    <p data-es>Subí una foto, dejá que Lithic AI la analice, compará el resultado con tu clasificación. Si convence, sumás el proyecto completo en menos de una hora.</p>
+    <p data-en>Upload a photo, let Lithic AI analyze it, compare the result with your classification. If it convinces you, add your full project in under an hour.</p>
+    <div class="btns">
+      <a class="btn btn-primary btn-arrow" href="https://web-one-tau-13.vercel.app" target="_blank" rel="noopener">
+        <span data-es>Probar demo gratis</span><span data-en>Try free demo</span>
+      </a>
+      <a class="btn btn-ghost" href="mailto:hola@lithic.ai">
+        <span data-es>Hablar con nosotros</span><span data-en>Talk to us</span>
+      </a>
+    </div>
+    <div class="cta-final-meta">
+      <span data-es>Acceso inmediato · Sin tarjeta · Datos tuyos, siempre</span>
+      <span data-en>Instant access · No card · Your data, always</span>
+    </div>
+  </div>
+</section>
+
+<!-- ───── FOOTER ───── -->
+<footer>
+  <div class="wrap foot">
+    <div>
+      <a class="logo" href="#top">
+        <svg width="24" height="24" viewBox="0 0 48 48" fill="none">
+          <path d="M24 4 L41 14 L38 36 L13 42 L6 22 Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+          <path d="M24 4 L18 22 M41 14 L21 23 M6 22 L17 24" stroke="#c8956c" stroke-width="1.5" stroke-linecap="round" />
+          <circle cx="19" cy="23" r="1.8" fill="#c8956c" />
+        </svg>
+        <span class="wordmark" style="font-size: 18px;">Lithic<span class="ai" style="font-size: 7px; transform: translateY(-3px);">AI</span></span>
+      </a>
+      <p class="foot-about" data-es>Herramientas de análisis lítico para arqueólogos profesionales. Hecho por arqueólogos, para arqueólogos. LATAM · España.</p>
+      <p class="foot-about" data-en>Lithic analysis tools for professional archaeologists. Built by archaeologists, for archaeologists. LATAM · Spain.</p>
+    </div>
+    <div>
+      <h4>Producto</h4>
+      <a href="https://web-one-tau-13.vercel.app" target="_blank" rel="noopener" data-es>Probar demo</a>
+      <a href="https://web-one-tau-13.vercel.app" target="_blank" rel="noopener" data-en>Try demo</a>
+      <a href="#how" data-es>Cómo funciona</a><a href="#how" data-en>How it works</a>
+      <a href="#method" data-es>Metodología</a><a href="#method" data-en>Method</a>
+      <a href="#compare" data-es>Comparativa</a><a href="#compare" data-en>Comparison</a>
+    </div>
+    <div>
+      <h4>Contacto</h4>
+      <a href="mailto:hola@lithic.ai">hola@lithic.ai</a>
+      <span>Buenos Aires · Argentina</span>
+    </div>
+    <div>
+      <h4>Legal</h4>
+      <a href="#" data-es>Términos</a><a href="#" data-en>Terms</a>
+      <a href="#" data-es>Privacidad</a><a href="#" data-en>Privacy</a>
+    </div>
+  </div>
+  <div class="wrap foot-bottom">
+    <span>© 2026 Lithic AI</span>
+    <span data-es>v1.0 · Beta privada</span>
+    <span data-en>v1.0 · Private beta</span>
+  </div>
+</footer>
+
+<script>
+  function setLang(l) {
+    document.documentElement.lang = l;
+    document.querySelectorAll('.lang button').forEach(b => {
+      b.classList.toggle('on', b.textContent.trim().toLowerCase() === l);
+    });
+    localStorage.setItem('lithic_lang', l);
+  }
+  (function () {
+    const saved = localStorage.getItem('lithic_lang');
+    if (saved) setLang(saved);
+  })();
+</script>
+</body>
+</html>

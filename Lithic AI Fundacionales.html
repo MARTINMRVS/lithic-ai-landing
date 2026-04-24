@@ -1,0 +1,1500 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8" />
+<title>Lithic AI — Fundacionales</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,300..700;1,8..60,300..700&family=IBM+Plex+Sans:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@300;400;500;600&family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@300;400;500;600&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<style>html,body{margin:0;padding:0;background:#0a0a0b;color:#e8e6e1;font-family:'Inter',system-ui,sans-serif}*{box-sizing:border-box}</style>
+</head><body>
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+
+// DesignCanvas.jsx — Figma-ish design canvas wrapper
+// Warm gray grid bg + Sections + Artboards + PostIt notes.
+// Artboards are reorderable (grip-drag), labels/titles are inline-editable,
+// and any artboard can be opened in a fullscreen focus overlay (←/→/Esc).
+// State persists to a .design-canvas.state.json sidecar via the host
+// bridge. No assets, no deps.
+//
+// Usage:
+//   <DesignCanvas>
+//     <DCSection id="onboarding" title="Onboarding" subtitle="First-run variants">
+//       <DCArtboard id="a" label="A · Dusk" width={260} height={480}>…</DCArtboard>
+//       <DCArtboard id="b" label="B · Minimal" width={260} height={480}>…</DCArtboard>
+//     </DCSection>
+//   </DesignCanvas>
+
+const DC = {
+  bg: '#f0eee9',
+  grid: 'rgba(0,0,0,0.06)',
+  label: 'rgba(60,50,40,0.7)',
+  title: 'rgba(40,30,20,0.85)',
+  subtitle: 'rgba(60,50,40,0.6)',
+  postitBg: '#fef4a8',
+  postitText: '#5a4a2a',
+  font: '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif',
+};
+
+// One-time CSS injection (classes are dc-prefixed so they don't collide with
+// the hosted design's own styles).
+if (typeof document !== 'undefined' && !document.getElementById('dc-styles')) {
+  const s = document.createElement('style');
+  s.id = 'dc-styles';
+  s.textContent = [
+    '.dc-editable{cursor:text;outline:none;white-space:nowrap;border-radius:3px;padding:0 2px;margin:0 -2px}',
+    '.dc-editable:focus{background:#fff;box-shadow:0 0 0 1.5px #c96442}',
+    '[data-dc-slot]{transition:transform .18s cubic-bezier(.2,.7,.3,1)}',
+    '[data-dc-slot].dc-dragging{transition:none;z-index:10;pointer-events:none}',
+    '[data-dc-slot].dc-dragging .dc-card{box-shadow:0 12px 40px rgba(0,0,0,.25),0 0 0 2px #c96442;transform:scale(1.02)}',
+    '.dc-card{transition:box-shadow .15s,transform .15s}',
+    '.dc-card *{scrollbar-width:none}',
+    '.dc-card *::-webkit-scrollbar{display:none}',
+    '.dc-labelrow{display:flex;align-items:center;gap:4px;height:24px}',
+    '.dc-grip{cursor:grab;display:flex;align-items:center;padding:5px 4px;border-radius:4px;transition:background .12s}',
+    '.dc-grip:hover{background:rgba(0,0,0,.08)}',
+    '.dc-grip:active{cursor:grabbing}',
+    '.dc-labeltext{cursor:pointer;border-radius:4px;padding:3px 6px;display:flex;align-items:center;transition:background .12s}',
+    '.dc-labeltext:hover{background:rgba(0,0,0,.05)}',
+    '.dc-expand{position:absolute;bottom:100%;right:0;margin-bottom:5px;z-index:2;opacity:0;transition:opacity .12s,background .12s;',
+    '  width:22px;height:22px;border-radius:5px;border:none;cursor:pointer;padding:0;',
+    '  background:transparent;color:rgba(60,50,40,.7);display:flex;align-items:center;justify-content:center}',
+    '.dc-expand:hover{background:rgba(0,0,0,.06);color:#2a251f}',
+    '[data-dc-slot]:hover .dc-expand{opacity:1}',
+  ].join('\n');
+  document.head.appendChild(s);
+}
+
+const DCCtx = React.createContext(null);
+
+// ─────────────────────────────────────────────────────────────
+// DesignCanvas — stateful wrapper around the pan/zoom viewport.
+// Owns runtime state (per-section order, renamed titles/labels, focused
+// artboard). Order/titles/labels persist to a .design-canvas.state.json
+// sidecar next to the HTML. Reads go via plain fetch() so the saved
+// arrangement is visible anywhere the HTML + sidecar are served together
+// (omelette preview, direct link, downloaded zip). Writes go through the
+// host's window.omelette bridge — editing requires the omelette runtime.
+// Focus is ephemeral.
+// ─────────────────────────────────────────────────────────────
+const DC_STATE_FILE = '.design-canvas.state.json';
+
+function DesignCanvas({ children, minScale, maxScale, style }) {
+  const [state, setState] = React.useState({ sections: {}, focus: null });
+  // Hold rendering until the sidecar read settles so the saved order/titles
+  // appear on first paint (no source-order flash). didRead gates writes until
+  // the read settles so the empty initial state can't clobber a slow read;
+  // skipNextWrite suppresses the one echo-write that would otherwise follow
+  // hydration.
+  const [ready, setReady] = React.useState(false);
+  const didRead = React.useRef(false);
+  const skipNextWrite = React.useRef(false);
+
+  React.useEffect(() => {
+    let off = false;
+    fetch('./' + DC_STATE_FILE)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((saved) => {
+        if (off || !saved || !saved.sections) return;
+        skipNextWrite.current = true;
+        setState((s) => ({ ...s, sections: saved.sections }));
+      })
+      .catch(() => {})
+      .finally(() => { didRead.current = true; if (!off) setReady(true); });
+    const t = setTimeout(() => { if (!off) setReady(true); }, 150);
+    return () => { off = true; clearTimeout(t); };
+  }, []);
+
+  React.useEffect(() => {
+    if (!didRead.current) return;
+    if (skipNextWrite.current) { skipNextWrite.current = false; return; }
+    const t = setTimeout(() => {
+      window.omelette?.writeFile(DC_STATE_FILE, JSON.stringify({ sections: state.sections })).catch(() => {});
+    }, 250);
+    return () => clearTimeout(t);
+  }, [state.sections]);
+
+  // Build registries synchronously from children so FocusOverlay can read
+  // them in the same render. Only direct DCSection > DCArtboard children are
+  // walked — wrapping them in other elements opts out of focus/reorder.
+  const registry = {};     // slotId -> { sectionId, artboard }
+  const sectionMeta = {};  // sectionId -> { title, subtitle, slotIds[] }
+  const sectionOrder = [];
+  React.Children.forEach(children, (sec) => {
+    if (!sec || sec.type !== DCSection) return;
+    const sid = sec.props.id ?? sec.props.title;
+    if (!sid) return;
+    sectionOrder.push(sid);
+    const persisted = state.sections[sid] || {};
+    const srcIds = [];
+    React.Children.forEach(sec.props.children, (ab) => {
+      if (!ab || ab.type !== DCArtboard) return;
+      const aid = ab.props.id ?? ab.props.label;
+      if (!aid) return;
+      registry[`${sid}/${aid}`] = { sectionId: sid, artboard: ab };
+      srcIds.push(aid);
+    });
+    const kept = (persisted.order || []).filter((k) => srcIds.includes(k));
+    sectionMeta[sid] = {
+      title: persisted.title ?? sec.props.title,
+      subtitle: sec.props.subtitle,
+      slotIds: [...kept, ...srcIds.filter((k) => !kept.includes(k))],
+    };
+  });
+
+  const api = React.useMemo(() => ({
+    state,
+    section: (id) => state.sections[id] || {},
+    patchSection: (id, p) => setState((s) => ({
+      ...s,
+      sections: { ...s.sections, [id]: { ...s.sections[id], ...(typeof p === 'function' ? p(s.sections[id] || {}) : p) } },
+    })),
+    setFocus: (slotId) => setState((s) => ({ ...s, focus: slotId })),
+  }), [state]);
+
+  // Esc exits focus; any outside pointerdown commits an in-progress rename.
+  React.useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') api.setFocus(null); };
+    const onPd = (e) => {
+      const ae = document.activeElement;
+      if (ae && ae.isContentEditable && !ae.contains(e.target)) ae.blur();
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPd, true);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPd, true);
+    };
+  }, [api]);
+
+  return (
+    <DCCtx.Provider value={api}>
+      <DCViewport minScale={minScale} maxScale={maxScale} style={style}>{ready && children}</DCViewport>
+      {state.focus && registry[state.focus] && (
+        <DCFocusOverlay entry={registry[state.focus]} sectionMeta={sectionMeta} sectionOrder={sectionOrder} />
+      )}
+    </DCCtx.Provider>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// DCViewport — transform-based pan/zoom (internal)
+//
+// Input mapping (Figma-style):
+//   • trackpad pinch  → zoom   (ctrlKey wheel; Safari gesture* events)
+//   • trackpad scroll → pan    (two-finger)
+//   • mouse wheel     → zoom   (notched; distinguished from trackpad scroll)
+//   • middle-drag / primary-drag-on-bg → pan
+//
+// Transform state lives in a ref and is written straight to the DOM
+// (translate3d + will-change) so wheel ticks don't go through React —
+// keeps pans at 60fps on dense canvases.
+// ─────────────────────────────────────────────────────────────
+function DCViewport({ children, minScale = 0.1, maxScale = 8, style = {} }) {
+  const vpRef = React.useRef(null);
+  const worldRef = React.useRef(null);
+  const tf = React.useRef({ x: 0, y: 0, scale: 1 });
+
+  const apply = React.useCallback(() => {
+    const { x, y, scale } = tf.current;
+    const el = worldRef.current;
+    if (el) el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
+  }, []);
+
+  React.useEffect(() => {
+    const vp = vpRef.current;
+    if (!vp) return;
+
+    const zoomAt = (cx, cy, factor) => {
+      const r = vp.getBoundingClientRect();
+      const px = cx - r.left, py = cy - r.top;
+      const t = tf.current;
+      const next = Math.min(maxScale, Math.max(minScale, t.scale * factor));
+      const k = next / t.scale;
+      // keep the world point under the cursor fixed
+      t.x = px - (px - t.x) * k;
+      t.y = py - (py - t.y) * k;
+      t.scale = next;
+      apply();
+    };
+
+    // Mouse-wheel vs trackpad-scroll heuristic. A physical wheel sends
+    // line-mode deltas (Firefox) or large integer pixel deltas with no X
+    // component (Chrome/Safari, typically multiples of 100/120). Trackpad
+    // two-finger scroll sends small/fractional pixel deltas, often with
+    // non-zero deltaX. ctrlKey is set by the browser for trackpad pinch.
+    const isMouseWheel = (e) =>
+      e.deltaMode !== 0 ||
+      (e.deltaX === 0 && Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 40);
+
+    const onWheel = (e) => {
+      e.preventDefault();
+      if (isGesturing) return; // Safari: gesture* owns the pinch — discard concurrent wheels
+      if (e.ctrlKey) {
+        // trackpad pinch (or explicit ctrl+wheel)
+        zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.01));
+      } else if (isMouseWheel(e)) {
+        // notched mouse wheel — fixed-ratio step per click
+        zoomAt(e.clientX, e.clientY, Math.exp(-Math.sign(e.deltaY) * 0.18));
+      } else {
+        // trackpad two-finger scroll — pan
+        tf.current.x -= e.deltaX;
+        tf.current.y -= e.deltaY;
+        apply();
+      }
+    };
+
+    // Safari sends native gesture* events for trackpad pinch with a smooth
+    // e.scale; preferring these over the ctrl+wheel fallback gives a much
+    // better feel there. No-ops on other browsers. Safari also fires
+    // ctrlKey wheel events during the same pinch — isGesturing makes
+    // onWheel drop those entirely so they neither zoom nor pan.
+    let gsBase = 1;
+    let isGesturing = false;
+    const onGestureStart = (e) => { e.preventDefault(); isGesturing = true; gsBase = tf.current.scale; };
+    const onGestureChange = (e) => {
+      e.preventDefault();
+      zoomAt(e.clientX, e.clientY, (gsBase * e.scale) / tf.current.scale);
+    };
+    const onGestureEnd = (e) => { e.preventDefault(); isGesturing = false; };
+
+    // Drag-pan: middle button anywhere, or primary button on canvas
+    // background (anything that isn't an artboard or an inline editor).
+    let drag = null;
+    const onPointerDown = (e) => {
+      const onBg = !e.target.closest('[data-dc-slot], .dc-editable');
+      if (!(e.button === 1 || (e.button === 0 && onBg))) return;
+      e.preventDefault();
+      vp.setPointerCapture(e.pointerId);
+      drag = { id: e.pointerId, lx: e.clientX, ly: e.clientY };
+      vp.style.cursor = 'grabbing';
+    };
+    const onPointerMove = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      tf.current.x += e.clientX - drag.lx;
+      tf.current.y += e.clientY - drag.ly;
+      drag.lx = e.clientX; drag.ly = e.clientY;
+      apply();
+    };
+    const onPointerUp = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      vp.releasePointerCapture(e.pointerId);
+      drag = null;
+      vp.style.cursor = '';
+    };
+
+    vp.addEventListener('wheel', onWheel, { passive: false });
+    vp.addEventListener('gesturestart', onGestureStart, { passive: false });
+    vp.addEventListener('gesturechange', onGestureChange, { passive: false });
+    vp.addEventListener('gestureend', onGestureEnd, { passive: false });
+    vp.addEventListener('pointerdown', onPointerDown);
+    vp.addEventListener('pointermove', onPointerMove);
+    vp.addEventListener('pointerup', onPointerUp);
+    vp.addEventListener('pointercancel', onPointerUp);
+    return () => {
+      vp.removeEventListener('wheel', onWheel);
+      vp.removeEventListener('gesturestart', onGestureStart);
+      vp.removeEventListener('gesturechange', onGestureChange);
+      vp.removeEventListener('gestureend', onGestureEnd);
+      vp.removeEventListener('pointerdown', onPointerDown);
+      vp.removeEventListener('pointermove', onPointerMove);
+      vp.removeEventListener('pointerup', onPointerUp);
+      vp.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, [apply, minScale, maxScale]);
+
+  const gridSvg = `url("data:image/svg+xml,%3Csvg width='120' height='120' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M120 0H0v120' fill='none' stroke='${encodeURIComponent(DC.grid)}' stroke-width='1'/%3E%3C/svg%3E")`;
+  return (
+    <div
+      ref={vpRef}
+      className="design-canvas"
+      style={{
+        height: '100vh', width: '100vw',
+        background: DC.bg,
+        overflow: 'hidden',
+        overscrollBehavior: 'none',
+        touchAction: 'none',
+        position: 'relative',
+        fontFamily: DC.font,
+        boxSizing: 'border-box',
+        ...style,
+      }}
+    >
+      <div
+        ref={worldRef}
+        style={{
+          position: 'absolute', top: 0, left: 0,
+          transformOrigin: '0 0',
+          willChange: 'transform',
+          width: 'max-content', minWidth: '100%',
+          minHeight: '100%',
+          padding: '60px 0 80px',
+        }}
+      >
+        <div style={{ position: 'absolute', inset: -6000, backgroundImage: gridSvg, backgroundSize: '120px 120px', pointerEvents: 'none', zIndex: -1 }} />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// DCSection — editable title + h-row of artboards in persisted order
+// ─────────────────────────────────────────────────────────────
+function DCSection({ id, title, subtitle, children, gap = 48 }) {
+  const ctx = React.useContext(DCCtx);
+  const sid = id ?? title;
+  const all = React.Children.toArray(children);
+  const artboards = all.filter((c) => c && c.type === DCArtboard);
+  const rest = all.filter((c) => !(c && c.type === DCArtboard));
+  const srcOrder = artboards.map((a) => a.props.id ?? a.props.label);
+  const sec = (ctx && sid && ctx.section(sid)) || {};
+
+  const order = React.useMemo(() => {
+    const kept = (sec.order || []).filter((k) => srcOrder.includes(k));
+    return [...kept, ...srcOrder.filter((k) => !kept.includes(k))];
+  }, [sec.order, srcOrder.join('|')]);
+
+  const byId = Object.fromEntries(artboards.map((a) => [a.props.id ?? a.props.label, a]));
+
+  return (
+    <div data-dc-section={sid} style={{ marginBottom: 80, position: 'relative' }}>
+      <div style={{ padding: '0 60px 56px' }}>
+        <DCEditable tag="div" value={sec.title ?? title}
+          onChange={(v) => ctx && sid && ctx.patchSection(sid, { title: v })}
+          style={{ fontSize: 28, fontWeight: 600, color: DC.title, letterSpacing: -0.4, marginBottom: 6, display: 'inline-block' }} />
+        {subtitle && <div style={{ fontSize: 16, color: DC.subtitle }}>{subtitle}</div>}
+      </div>
+      <div style={{ display: 'flex', gap, padding: '0 60px', alignItems: 'flex-start', width: 'max-content' }}>
+        {order.map((k) => (
+          <DCArtboardFrame key={k} sectionId={sid} artboard={byId[k]} order={order}
+            label={(sec.labels || {})[k] ?? byId[k].props.label}
+            onRename={(v) => ctx && ctx.patchSection(sid, (x) => ({ labels: { ...x.labels, [k]: v } }))}
+            onReorder={(next) => ctx && ctx.patchSection(sid, { order: next })}
+            onFocus={() => ctx && ctx.setFocus(`${sid}/${k}`)} />
+        ))}
+      </div>
+      {rest}
+    </div>
+  );
+}
+
+// DCArtboard — marker; rendered by DCArtboardFrame via DCSection.
+function DCArtboard() { return null; }
+
+function DCArtboardFrame({ sectionId, artboard, label, order, onRename, onReorder, onFocus }) {
+  const { id: rawId, label: rawLabel, width = 260, height = 480, children, style = {} } = artboard.props;
+  const id = rawId ?? rawLabel;
+  const ref = React.useRef(null);
+
+  // Live drag-reorder: dragged card sticks to cursor; siblings slide into
+  // their would-be slots in real time via transforms. DOM order only
+  // changes on drop.
+  const onGripDown = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const me = ref.current;
+    // translateX is applied in local (pre-scale) space but pointer deltas and
+    // getBoundingClientRect().left are screen-space — divide by the viewport's
+    // current scale so the dragged card tracks the cursor at any zoom level.
+    const scale = me.getBoundingClientRect().width / me.offsetWidth || 1;
+    const peers = Array.from(document.querySelectorAll(`[data-dc-section="${sectionId}"] [data-dc-slot]`));
+    const homes = peers.map((el) => ({ el, id: el.dataset.dcSlot, x: el.getBoundingClientRect().left }));
+    const slotXs = homes.map((h) => h.x);
+    const startIdx = order.indexOf(id);
+    const startX = e.clientX;
+    let liveOrder = order.slice();
+    me.classList.add('dc-dragging');
+
+    const layout = () => {
+      for (const h of homes) {
+        if (h.id === id) continue;
+        const slot = liveOrder.indexOf(h.id);
+        h.el.style.transform = `translateX(${(slotXs[slot] - h.x) / scale}px)`;
+      }
+    };
+
+    const move = (ev) => {
+      const dx = ev.clientX - startX;
+      me.style.transform = `translateX(${dx / scale}px)`;
+      const cur = homes[startIdx].x + dx;
+      let nearest = 0, best = Infinity;
+      for (let i = 0; i < slotXs.length; i++) {
+        const d = Math.abs(slotXs[i] - cur);
+        if (d < best) { best = d; nearest = i; }
+      }
+      if (liveOrder.indexOf(id) !== nearest) {
+        liveOrder = order.filter((k) => k !== id);
+        liveOrder.splice(nearest, 0, id);
+        layout();
+      }
+    };
+
+    const up = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      const finalSlot = liveOrder.indexOf(id);
+      me.classList.remove('dc-dragging');
+      me.style.transform = `translateX(${(slotXs[finalSlot] - homes[startIdx].x) / scale}px)`;
+      // After the settle transition, kill transitions + clear transforms +
+      // commit the reorder in the same frame so there's no visual snap-back.
+      setTimeout(() => {
+        for (const h of homes) { h.el.style.transition = 'none'; h.el.style.transform = ''; }
+        if (liveOrder.join('|') !== order.join('|')) onReorder(liveOrder);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          for (const h of homes) h.el.style.transition = '';
+        }));
+      }, 180);
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+  };
+
+  return (
+    <div ref={ref} data-dc-slot={id} style={{ position: 'relative', flexShrink: 0 }}>
+      <div className="dc-labelrow" style={{ position: 'absolute', bottom: '100%', left: -4, marginBottom: 4, color: DC.label }}>
+        <div className="dc-grip" onPointerDown={onGripDown} title="Drag to reorder">
+          <svg width="9" height="13" viewBox="0 0 9 13" fill="currentColor"><circle cx="2" cy="2" r="1.1"/><circle cx="7" cy="2" r="1.1"/><circle cx="2" cy="6.5" r="1.1"/><circle cx="7" cy="6.5" r="1.1"/><circle cx="2" cy="11" r="1.1"/><circle cx="7" cy="11" r="1.1"/></svg>
+        </div>
+        <div className="dc-labeltext" onClick={onFocus} title="Click to focus">
+          <DCEditable value={label} onChange={onRename} onClick={(e) => e.stopPropagation()}
+            style={{ fontSize: 15, fontWeight: 500, color: DC.label, lineHeight: 1 }} />
+        </div>
+      </div>
+      <button className="dc-expand" onClick={onFocus} onPointerDown={(e) => e.stopPropagation()} title="Focus">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M7 1h4v4M5 11H1V7M11 1L7.5 4.5M1 11l3.5-3.5"/></svg>
+      </button>
+      <div className="dc-card"
+        style={{ borderRadius: 2, boxShadow: '0 1px 3px rgba(0,0,0,.08),0 4px 16px rgba(0,0,0,.06)', overflow: 'hidden', width, height, background: '#fff', ...style }}>
+        {children || <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#bbb', fontSize: 13, fontFamily: DC.font }}>{id}</div>}
+      </div>
+    </div>
+  );
+}
+
+// Inline rename — commits on blur or Enter.
+function DCEditable({ value, onChange, style, tag = 'span', onClick }) {
+  const T = tag;
+  return (
+    <T className="dc-editable" contentEditable suppressContentEditableWarning
+      onClick={onClick}
+      onPointerDown={(e) => e.stopPropagation()}
+      onBlur={(e) => onChange && onChange(e.currentTarget.textContent)}
+      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
+      style={style}>{value}</T>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// Focus mode — overlay one artboard; ←/→ within section, ↑/↓ across
+// sections, Esc or backdrop click to exit.
+// ─────────────────────────────────────────────────────────────
+function DCFocusOverlay({ entry, sectionMeta, sectionOrder }) {
+  const ctx = React.useContext(DCCtx);
+  const { sectionId, artboard } = entry;
+  const sec = ctx.section(sectionId);
+  const meta = sectionMeta[sectionId];
+  const peers = meta.slotIds;
+  const aid = artboard.props.id ?? artboard.props.label;
+  const idx = peers.indexOf(aid);
+  const secIdx = sectionOrder.indexOf(sectionId);
+
+  const go = (d) => { const n = peers[(idx + d + peers.length) % peers.length]; if (n) ctx.setFocus(`${sectionId}/${n}`); };
+  const goSection = (d) => {
+    const ns = sectionOrder[(secIdx + d + sectionOrder.length) % sectionOrder.length];
+    const first = sectionMeta[ns] && sectionMeta[ns].slotIds[0];
+    if (first) ctx.setFocus(`${ns}/${first}`);
+  };
+
+  React.useEffect(() => {
+    const k = (e) => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); goSection(-1); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); goSection(1); }
+    };
+    document.addEventListener('keydown', k);
+    return () => document.removeEventListener('keydown', k);
+  });
+
+  const { width = 260, height = 480, children } = artboard.props;
+  const [vp, setVp] = React.useState({ w: window.innerWidth, h: window.innerHeight });
+  React.useEffect(() => { const r = () => setVp({ w: window.innerWidth, h: window.innerHeight }); window.addEventListener('resize', r); return () => window.removeEventListener('resize', r); }, []);
+  const scale = Math.max(0.1, Math.min((vp.w - 200) / width, (vp.h - 260) / height, 2));
+
+  const [ddOpen, setDd] = React.useState(false);
+  const Arrow = ({ dir, onClick }) => (
+    <button onClick={(e) => { e.stopPropagation(); onClick(); }}
+      style={{ position: 'absolute', top: '50%', [dir]: 28, transform: 'translateY(-50%)',
+        border: 'none', background: 'rgba(255,255,255,.08)', color: 'rgba(255,255,255,.9)',
+        width: 44, height: 44, borderRadius: 22, fontSize: 18, cursor: 'pointer',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'background .15s' }}
+      onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,.18)')}
+      onMouseLeave={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,.08)')}>
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <path d={dir === 'left' ? 'M11 3L5 9l6 6' : 'M7 3l6 6-6 6'} /></svg>
+    </button>
+  );
+
+  // Portal to body so position:fixed is the real viewport regardless of any
+  // transform on DesignCanvas's ancestors (including the canvas zoom itself).
+  return ReactDOM.createPortal(
+    <div onClick={() => ctx.setFocus(null)}
+      onWheel={(e) => e.preventDefault()}
+      style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(24,20,16,.6)', backdropFilter: 'blur(14px)',
+        fontFamily: DC.font, color: '#fff' }}>
+
+      {/* top bar: section dropdown (left) · close (right) */}
+      <div onClick={(e) => e.stopPropagation()}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 72, display: 'flex', alignItems: 'flex-start', padding: '16px 20px 0', gap: 16 }}>
+        <div style={{ position: 'relative' }}>
+          <button onClick={() => setDd((o) => !o)}
+            style={{ border: 'none', background: 'transparent', color: '#fff', cursor: 'pointer', padding: '6px 8px',
+              borderRadius: 6, textAlign: 'left', fontFamily: 'inherit' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 18, fontWeight: 600, letterSpacing: -0.3 }}>{meta.title}</span>
+              <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" style={{ opacity: .7 }}><path d="M2 4l3.5 3.5L9 4"/></svg>
+            </span>
+            {meta.subtitle && <span style={{ display: 'block', fontSize: 13, opacity: .6, fontWeight: 400, marginTop: 2 }}>{meta.subtitle}</span>}
+          </button>
+          {ddOpen && (
+            <div style={{ position: 'absolute', top: '100%', left: 0, marginTop: 4, background: '#2a251f', borderRadius: 8,
+              boxShadow: '0 8px 32px rgba(0,0,0,.4)', padding: 4, minWidth: 200, zIndex: 10 }}>
+              {sectionOrder.map((sid) => (
+                <button key={sid} onClick={() => { setDd(false); const f = sectionMeta[sid].slotIds[0]; if (f) ctx.setFocus(`${sid}/${f}`); }}
+                  style={{ display: 'block', width: '100%', textAlign: 'left', border: 'none', cursor: 'pointer',
+                    background: sid === sectionId ? 'rgba(255,255,255,.1)' : 'transparent', color: '#fff',
+                    padding: '8px 12px', borderRadius: 5, fontSize: 14, fontWeight: sid === sectionId ? 600 : 400, fontFamily: 'inherit' }}>
+                  {sectionMeta[sid].title}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div style={{ flex: 1 }} />
+        <button onClick={() => ctx.setFocus(null)}
+          onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,.12)')}
+          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+          style={{ border: 'none', background: 'transparent', color: 'rgba(255,255,255,.7)', width: 32, height: 32,
+            borderRadius: 16, fontSize: 20, cursor: 'pointer', lineHeight: 1, transition: 'background .12s' }}>×</button>
+      </div>
+
+      {/* card centered, label + index below — only the card itself stops
+          propagation so any backdrop click (including the margins around
+          the card) exits focus */}
+      <div
+        style={{ position: 'absolute', top: 64, bottom: 56, left: 100, right: 100, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
+        <div onClick={(e) => e.stopPropagation()} style={{ width: width * scale, height: height * scale, position: 'relative' }}>
+          <div style={{ width, height, transform: `scale(${scale})`, transformOrigin: 'top left', background: '#fff', borderRadius: 2, overflow: 'hidden',
+            boxShadow: '0 20px 80px rgba(0,0,0,.4)' }}>
+            {children || <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#bbb' }}>{aid}</div>}
+          </div>
+        </div>
+        <div onClick={(e) => e.stopPropagation()} style={{ fontSize: 14, fontWeight: 500, opacity: .85, textAlign: 'center' }}>
+          {(sec.labels || {})[aid] ?? artboard.props.label}
+          <span style={{ opacity: .5, marginLeft: 10, fontVariantNumeric: 'tabular-nums' }}>{idx + 1} / {peers.length}</span>
+        </div>
+      </div>
+
+      <Arrow dir="left" onClick={() => go(-1)} />
+      <Arrow dir="right" onClick={() => go(1)} />
+
+      {/* dots */}
+      <div onClick={(e) => e.stopPropagation()}
+        style={{ position: 'absolute', bottom: 20, left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: 8 }}>
+        {peers.map((p, i) => (
+          <button key={p} onClick={() => ctx.setFocus(`${sectionId}/${p}`)}
+            style={{ border: 'none', padding: 0, cursor: 'pointer', width: 6, height: 6, borderRadius: 3,
+              background: i === idx ? '#fff' : 'rgba(255,255,255,.3)' }} />
+        ))}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// Post-it — absolute-positioned sticky note
+// ─────────────────────────────────────────────────────────────
+function DCPostIt({ children, top, left, right, bottom, rotate = -2, width = 180 }) {
+  return (
+    <div style={{
+      position: 'absolute', top, left, right, bottom, width,
+      background: DC.postitBg, padding: '14px 16px',
+      fontFamily: '"Comic Sans MS", "Marker Felt", "Segoe Print", cursive',
+      fontSize: 14, lineHeight: 1.4, color: DC.postitText,
+      boxShadow: '0 2px 8px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.08)',
+      transform: `rotate(${rotate}deg)`,
+      zIndex: 5,
+    }}>{children}</div>
+  );
+}
+
+Object.assign(window, { DesignCanvas, DCSection, DCArtboard, DCPostIt });
+
+
+
+// Shared tokens and helpers for Lithic AI fundacionales
+// All style objects are prefixed `lt` to avoid name collisions.
+
+const LT_DARK = {
+  bg: '#0a0a0b',
+  surface: '#121214',
+  surfaceHi: '#17171a',
+  line: '#26262b',
+  lineHi: '#35353c',
+  text: '#e8e6e1',
+  textDim: '#a6a29a',
+  textMute: '#6b6860',
+  bronze: '#c8956c',
+  bronzeHi: '#d9a684',
+  bronzeSoft: 'rgba(200, 149, 108, 0.12)',
+  green: '#8fbf7f',
+  red: '#d97c7c',
+};
+
+const LT_LIGHT = {
+  bg: '#fafaf8',
+  surface: '#f2f1ec',
+  surfaceHi: '#e9e7e0',
+  line: '#d9d6cd',
+  lineHi: '#c4c0b4',
+  text: '#1a1a1c',
+  textDim: '#4a4842',
+  textMute: '#7a7770',
+};
+
+// --- Tiny wordmark used across artboards for consistency -------
+const LtWordmark = ({ font = 'Fraunces', size = 22, color = '#e8e6e1', accent = '#c8956c', weight = 400 }) => (
+  <span style={{
+    fontFamily: `'${font}', serif`,
+    fontSize: size,
+    fontWeight: weight,
+    letterSpacing: '-0.01em',
+    color,
+    display: 'inline-flex',
+    alignItems: 'baseline',
+    gap: size * 0.28,
+    lineHeight: 1,
+  }}>
+    <span>Lithic</span>
+    <span style={{
+      fontFamily: "'JetBrains Mono', monospace",
+      fontSize: size * 0.42,
+      letterSpacing: '0.18em',
+      color: accent,
+      textTransform: 'uppercase',
+      fontWeight: 500,
+      transform: 'translateY(-0.15em)',
+    }}>AI</span>
+  </span>
+);
+
+// --- Label eyebrow ---------------------------------------------
+const LtEyebrow = ({ children, color = LT_DARK.bronze, size = 11, style }) => (
+  <div style={{
+    fontFamily: "'JetBrains Mono', monospace",
+    fontSize: size,
+    letterSpacing: '0.24em',
+    textTransform: 'uppercase',
+    color,
+    ...style,
+  }}>{children}</div>
+);
+
+// --- Section heading inside an artboard ------------------------
+const LtArtboardHead = ({ eyebrow, title, lead, tokens = LT_DARK }) => (
+  <div style={{ marginBottom: 40 }}>
+    <LtEyebrow>{eyebrow}</LtEyebrow>
+    <h2 style={{
+      fontFamily: "'Fraunces', serif",
+      fontWeight: 300,
+      fontSize: 54,
+      lineHeight: 1.05,
+      letterSpacing: '-0.02em',
+      margin: '18px 0 0',
+      color: tokens.text,
+    }}>{title}</h2>
+    {lead && <p style={{
+      fontFamily: "'Inter', sans-serif",
+      fontSize: 15,
+      lineHeight: 1.6,
+      color: tokens.textDim,
+      maxWidth: 640,
+      margin: '16px 0 0',
+    }}>{lead}</p>}
+  </div>
+);
+
+// --- Divider ---------------------------------------------------
+const LtDivider = ({ tokens = LT_DARK, style }) => (
+  <div style={{ height: 1, background: tokens.line, width: '100%', ...style }} />
+);
+
+// --- Artboard frame wrapper with dark bg -----------------------
+const LtFrame = ({ children, bg = LT_DARK.bg, padding = '64px 72px', style }) => (
+  <div style={{
+    background: bg,
+    color: LT_DARK.text,
+    minHeight: '100%',
+    width: '100%',
+    padding,
+    fontFamily: "'Inter', sans-serif",
+    ...style,
+  }}>{children}</div>
+);
+
+Object.assign(window, {
+  LT_DARK, LT_LIGHT,
+  LtWordmark, LtEyebrow, LtArtboardHead, LtDivider, LtFrame,
+});
+
+
+// Intro / portada del tablero
+const LtIntro = () => (
+  <LtFrame padding="72px 84px">
+    <div style={{display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom: 96}}>
+      <LtWordmark size={28} />
+      <LtEyebrow>Tablero · 01 de 03 · Fundacionales</LtEyebrow>
+    </div>
+
+    <div style={{maxWidth: 900}}>
+      <LtEyebrow>Brief · Director creativo</LtEyebrow>
+      <h1 style={{
+        fontFamily: "'Fraunces', serif",
+        fontWeight: 300,
+        fontSize: 104,
+        lineHeight: 1.0,
+        letterSpacing: '-0.03em',
+        margin: '24px 0 0',
+      }}>
+        Identidad para<br/>
+        <span style={{fontStyle:'italic', color:'#c8956c'}}>un sabio</span> con<br/>
+        herramientas nuevas.
+      </h1>
+      <p style={{
+        fontSize: 17, lineHeight: 1.65, color: LT_DARK.textDim,
+        maxWidth: 680, marginTop: 40,
+      }}>
+        Lithic AI reduce diez semanas de trabajo de escritorio a dos.
+        Su marca debe sentirse <em style={{color: LT_DARK.text, fontStyle:'italic'}}>científica, moderna y confiable</em>
+        — no fría, no corporativa genérica, no startup playful.
+        Partimos del tema oscuro actual, pero lo elevamos: sistema tipográfico formal,
+        paleta calibrada, símbolo con sustancia.
+      </p>
+    </div>
+
+    <div style={{
+      display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap: 1,
+      marginTop: 96, border:`1px solid ${LT_DARK.line}`, background: LT_DARK.line,
+    }}>
+      {[
+        ['Arquetipo', 'El Sabio', 'Conocimiento, verdad, precisión'],
+        ['Tono', '60% moderno', 'Científico + SaaS contemporáneo'],
+        ['Arqueología', 'Referencia sutil', 'En el símbolo, no en decoración'],
+        ['Idioma', 'ES / EN', 'Bilingüe, toggle en header'],
+      ].map(([k, v, d]) => (
+        <div key={k} style={{background: LT_DARK.bg, padding: '28px 24px'}}>
+          <LtEyebrow size={10}>{k}</LtEyebrow>
+          <div style={{
+            fontFamily: "'Fraunces', serif",
+            fontSize: 28, fontWeight: 300, letterSpacing:'-0.01em',
+            margin: '14px 0 8px',
+          }}>{v}</div>
+          <div style={{fontSize: 13, color: LT_DARK.textMute, lineHeight: 1.5}}>{d}</div>
+        </div>
+      ))}
+    </div>
+
+    <div style={{marginTop: 72, display:'flex', justifyContent:'space-between', alignItems:'flex-end'}}>
+      <div style={{fontSize: 13, color: LT_DARK.textMute, maxWidth: 440, lineHeight:1.6}}>
+        Navegá con scroll / trackpad. Doble click en cualquier artboard para ampliarlo.
+        Clickeá los títulos para renombrar. Arrastrá para reordenar.
+      </div>
+      <div style={{fontSize: 12, color: LT_DARK.textMute, fontFamily:"'JetBrains Mono', monospace"}}>
+        → Personalidad → Paletas → Tipografía
+      </div>
+    </div>
+  </LtFrame>
+);
+
+window.LtIntro = LtIntro;
+
+
+// PASO 1 — Personalidad de marca
+
+const LtArchetypeCard = ({ idx, name, kept, traits, voice, verdict, recommended }) => (
+  <div style={{
+    background: recommended ? 'linear-gradient(180deg, rgba(200,149,108,0.08), transparent 40%)' : 'transparent',
+    border: `1px solid ${recommended ? 'rgba(200,149,108,0.4)' : LT_DARK.line}`,
+    padding: '32px 30px 30px',
+    position: 'relative',
+    minHeight: 380,
+    display:'flex', flexDirection:'column',
+  }}>
+    {recommended && (
+      <div style={{
+        position:'absolute', top: -1, right: -1,
+        background: LT_DARK.bronze, color: '#1a1208',
+        padding: '6px 12px',
+        fontFamily: "'JetBrains Mono', monospace",
+        fontSize: 10, letterSpacing: '0.18em', textTransform:'uppercase',
+        fontWeight: 600,
+      }}>Recomendado</div>
+    )}
+    <LtEyebrow size={10} color={LT_DARK.textMute}>{idx}</LtEyebrow>
+    <h3 style={{
+      fontFamily: "'Fraunces', serif",
+      fontWeight: 300, fontSize: 36, letterSpacing:'-0.02em',
+      margin: '14px 0 6px',
+      fontStyle: kept ? 'normal' : 'italic',
+      color: LT_DARK.text,
+    }}>
+      {name}
+    </h3>
+    <div style={{fontSize: 12, color: LT_DARK.bronze, fontFamily:"'JetBrains Mono', monospace", marginBottom: 20, letterSpacing:'0.08em'}}>
+      {kept}
+    </div>
+    <div style={{display:'flex', flexWrap:'wrap', gap: 6, marginBottom: 24}}>
+      {traits.map(t => (
+        <span key={t} style={{
+          fontSize: 11,
+          fontFamily:"'JetBrains Mono', monospace",
+          padding: '4px 9px',
+          border: `1px solid ${LT_DARK.line}`,
+          color: LT_DARK.textDim,
+          letterSpacing: '0.04em',
+        }}>{t}</span>
+      ))}
+    </div>
+    <div style={{fontSize:13, color: LT_DARK.textDim, lineHeight: 1.65, fontStyle:'italic',
+      fontFamily:"'Fraunces', serif", borderLeft: `2px solid ${LT_DARK.line}`, paddingLeft: 14, marginBottom: 24}}>
+      “{voice}”
+    </div>
+    <div style={{marginTop:'auto', fontSize: 12, color: LT_DARK.textMute, lineHeight: 1.55}}>
+      {verdict}
+    </div>
+  </div>
+);
+
+const LtPersonality = () => (
+  <LtFrame>
+    <LtArtboardHead
+      eyebrow="Paso 01 · Personalidad de marca"
+      title="El Sabio, pero con oficio."
+      lead="Los arqueólogos son escépticos por entrenamiento. La marca tiene que ganar autoridad antes de simpatía. Exploramos cuatro arquetipos alineados con el brief — proponemos uno dominante y uno secundario que matiza."
+    />
+
+    <div style={{display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap: 16, marginBottom: 56}}>
+      <LtArchetypeCard
+        idx="01"
+        name="El Sabio"
+        kept="Dominante · 70%"
+        recommended
+        traits={['Precisión', 'Rigor', 'Conocimiento', 'Verdad']}
+        voice="El registro arqueológico merece una herramienta que piense como un arqueólogo. No reemplazamos el criterio profesional; lo amplificamos."
+        verdict="Centro gravitacional. Autoridad sin arrogancia. Define el tono editorial, la tipografía serif, el respeto por el dato."
+      />
+      <LtArchetypeCard
+        idx="02"
+        name="El Creador"
+        kept="Secundario · 20%"
+        traits={['Herramienta', 'Habilitador', 'Artesanía']}
+        voice="Tu informe CMN, tu base de datos, tu firma. Te damos la mesa de trabajo; vos hacés la arqueología."
+        verdict="Mantiene la humildad: Lithic no es el protagonista, el arqueólogo sí. Modula al Sabio para que no se vuelva condescendiente."
+      />
+      <LtArchetypeCard
+        idx="03"
+        name="El Mago"
+        kept="Tensión · 10%"
+        traits={['Transforma', 'Acelera', 'Revela']}
+        voice="De diez semanas a dos. Lo que tardaba un trimestre ahora cabe en una tarde."
+        verdict="Promesa comercial real, pero peligrosa: si domina, suena a startup playful. Úsalo solo en headlines comerciales."
+      />
+      <LtArchetypeCard
+        idx="04"
+        name="El Explorador"
+        kept="Descartado"
+        traits={['Aventura', 'Frontera', 'Descubrimiento']}
+        voice="—"
+        verdict="Tentador por el vínculo arqueología-descubrimiento, pero lleva la marca a territorio outdoor/aventura. Confunde audiencia. Lo dejamos fuera."
+      />
+    </div>
+
+    <LtDivider style={{marginBottom: 40}} />
+
+    <div style={{display:'grid', gridTemplateColumns:'1.1fr 1fr 1fr', gap: 56}}>
+      <div>
+        <LtEyebrow>Tono de voz</LtEyebrow>
+        <div style={{marginTop: 20, display:'grid', gap: 16}}>
+          {[
+            ['Académico formal', 30, 'No escribimos en plural mayestático.'],
+            ['Profesional moderno', 60, 'Registro base. Directo, preciso, sin tecnicismos innecesarios.'],
+            ['Técnico accesible', 10, 'Aparece cuando explicamos la herramienta al arqueólogo.'],
+          ].map(([label, pct, note]) => (
+            <div key={label}>
+              <div style={{display:'flex', justifyContent:'space-between', alignItems:'baseline', marginBottom: 6}}>
+                <span style={{fontSize: 13, color: LT_DARK.text}}>{label}</span>
+                <span style={{fontSize: 11, fontFamily:"'JetBrains Mono', monospace", color: LT_DARK.bronze}}>{pct}%</span>
+              </div>
+              <div style={{height: 3, background: LT_DARK.line, position:'relative'}}>
+                <div style={{position:'absolute', inset: 0, width: `${pct}%`, background: LT_DARK.bronze}} />
+              </div>
+              <div style={{fontSize: 12, color: LT_DARK.textMute, marginTop: 8, lineHeight: 1.5}}>{note}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <LtEyebrow>Valores core</LtEyebrow>
+        <div style={{marginTop: 20, display:'grid', gap: 0, border:`1px solid ${LT_DARK.line}`}}>
+          {[
+            ['01', 'Precisión', 'El dato clasificado mal cuesta una excavación.'],
+            ['02', 'Rigor', 'Toda clasificación IA queda auditada. Sin magia negra.'],
+            ['03', 'Oficio', 'Lithic respeta la metodología. Andrefsky, Aschero, Inizan.'],
+            ['04', 'Tiempo', 'El trabajo de escritorio no debería consumir la investigación.'],
+          ].map(([i, v, d]) => (
+            <div key={v} style={{padding: '16px 18px', borderBottom: `1px solid ${LT_DARK.line}`}}>
+              <div style={{display:'flex', alignItems:'baseline', gap: 14, marginBottom: 4}}>
+                <span style={{fontSize: 10, color: LT_DARK.textMute, fontFamily:"'JetBrains Mono', monospace"}}>{i}</span>
+                <span style={{fontFamily:"'Fraunces', serif", fontSize: 20, fontWeight: 400}}>{v}</span>
+              </div>
+              <div style={{fontSize: 12, color: LT_DARK.textDim, lineHeight: 1.55, paddingLeft: 26}}>{d}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <LtEyebrow>Do's & Don'ts</LtEyebrow>
+        <div style={{marginTop: 20, display:'grid', gap: 14}}>
+          {[
+            ['do', 'Hablar de arqueólogos, no "usuarios"'],
+            ['do', 'Citar metodologías por nombre'],
+            ['do', 'Mostrar la pieza real, no iconos abstractos'],
+            ['dont', 'Emoji, exclamaciones, "¡wow!"'],
+            ['dont', 'Promesas mágicas sin metodología detrás'],
+            ['dont', 'Gradientes purple-pink, corporate generic'],
+          ].map(([type, text]) => (
+            <div key={text} style={{display:'flex', gap: 12, alignItems:'flex-start'}}>
+              <span style={{
+                fontFamily:"'JetBrains Mono', monospace",
+                fontSize: 10, letterSpacing: '0.12em',
+                color: type === 'do' ? LT_DARK.green : LT_DARK.red,
+                marginTop: 3, minWidth: 32,
+              }}>{type === 'do' ? 'SÍ' : 'NO'}</span>
+              <span style={{fontSize: 13, color: LT_DARK.text, lineHeight: 1.5}}>{text}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  </LtFrame>
+);
+
+window.LtPersonality = LtPersonality;
+
+
+// PASO 2 — Paletas. Cuatro opciones alineadas al brief.
+
+const LT_PALETTES = [
+  {
+    id: 'A',
+    name: 'Bronce Calibrado',
+    tagline: 'El estado actual, afinado.',
+    recommended: true,
+    description: 'Mantiene el bronce y el negro profundo del producto vigente, pero sube el contraste de labels, matiza el verde éxito a una salvia más arqueológica, y agrega un nivel de superficie intermedio. Cambio mínimo, impacto máximo.',
+    primary: { name: 'Bronce lítico', hex: '#c8956c', role: 'Acento · CTA · highlights' },
+    swatches: [
+      { name: 'Negro obsidiana', hex: '#0a0a0b', role: 'Fondo base' },
+      { name: 'Grafito', hex: '#121214', role: 'Superficie' },
+      { name: 'Grafito claro', hex: '#1a1a1e', role: 'Superficie elevada' },
+      { name: 'Línea', hex: '#2a2a30', role: 'Divisores' },
+      { name: 'Hueso', hex: '#e8e6e1', role: 'Texto principal' },
+      { name: 'Arena', hex: '#a6a29a', role: 'Texto secundario' },
+    ],
+    semantic: [
+      { name: 'Éxito', hex: '#9cbf8a', note: 'Verde salvia, no neón' },
+      { name: 'Alerta', hex: '#d9a24f', note: 'Ámbar, no amarillo' },
+      { name: 'Error', hex: '#d97c7c', note: 'Terracota, no rojo saturado' },
+    ],
+  },
+  {
+    id: 'B',
+    name: 'Sílex',
+    tagline: 'Arqueología en la paleta.',
+    description: 'Reemplaza el bronce por un gris-azulado que evoca el sílex pulido. Más frío, más científico, menos cálido. Pierde el carácter actual pero gana neutralidad absoluta — marca universal, muy Linear.',
+    primary: { name: 'Sílex', hex: '#8a9aa8', role: 'Acento · CTA · highlights' },
+    swatches: [
+      { name: 'Negro basalto', hex: '#08090b', role: 'Fondo base' },
+      { name: 'Pizarra', hex: '#121418', role: 'Superficie' },
+      { name: 'Pizarra alta', hex: '#1a1d22', role: 'Superficie elevada' },
+      { name: 'Línea', hex: '#2c3036', role: 'Divisores' },
+      { name: 'Hueso', hex: '#e6e8ea', role: 'Texto principal' },
+      { name: 'Niebla', hex: '#9aa0a8', role: 'Texto secundario' },
+    ],
+    semantic: [
+      { name: 'Éxito', hex: '#7fae9a', note: 'Verde musgo' },
+      { name: 'Alerta', hex: '#c4a06b', note: 'Arena tostada' },
+      { name: 'Error', hex: '#c88585', note: 'Óxido' },
+    ],
+  },
+  {
+    id: 'C',
+    name: 'Excavación',
+    tagline: 'Ocre de estratigrafía.',
+    description: 'Cambia el bronce por un ocre más terroso y saturado, con un neutro papel en lugar de hueso. Sensación de cuaderno de campo digitalizado. Más cálido que A, menos tech.',
+    primary: { name: 'Ocre', hex: '#b88547', role: 'Acento · CTA · highlights' },
+    swatches: [
+      { name: 'Negro tierra', hex: '#0d0b08', role: 'Fondo base' },
+      { name: 'Tierra', hex: '#161310', role: 'Superficie' },
+      { name: 'Tierra alta', hex: '#1f1b16', role: 'Superficie elevada' },
+      { name: 'Línea', hex: '#302a22', role: 'Divisores' },
+      { name: 'Papel', hex: '#ebe4d6', role: 'Texto principal' },
+      { name: 'Arena', hex: '#a8a090', role: 'Texto secundario' },
+    ],
+    semantic: [
+      { name: 'Éxito', hex: '#95b07a', note: 'Verde oliva' },
+      { name: 'Alerta', hex: '#d4a056', note: 'Mostaza' },
+      { name: 'Error', hex: '#c47263', note: 'Ladrillo' },
+    ],
+  },
+  {
+    id: 'D',
+    name: 'Laboratorio',
+    tagline: 'Neutral científico puro.',
+    description: 'Casi monocromática en grises, con el bronce como único acento en su forma más pura (saturación alta, aplicada solo en estados activos y highlights críticos). Máxima autoridad científica, mínima decoración. La más Linear de todas.',
+    primary: { name: 'Bronce puro', hex: '#d4915a', role: 'Acento único · muy dosificado' },
+    swatches: [
+      { name: 'Negro', hex: '#0b0b0c', role: 'Fondo base' },
+      { name: 'Panel', hex: '#141416', role: 'Superficie' },
+      { name: 'Panel alto', hex: '#1c1c1f', role: 'Superficie elevada' },
+      { name: 'Línea', hex: '#2a2a2e', role: 'Divisores' },
+      { name: 'Blanco', hex: '#f0eeea', role: 'Texto principal' },
+      { name: 'Gris', hex: '#8a8882', role: 'Texto secundario' },
+    ],
+    semantic: [
+      { name: 'Éxito', hex: '#6fa383', note: 'Verde sobrio' },
+      { name: 'Alerta', hex: '#c69657', note: 'Reserva acento' },
+      { name: 'Error', hex: '#c77575', note: 'Rojo contenido' },
+    ],
+  },
+];
+
+const LtSwatch = ({ hex, name, role, large }) => (
+  <div style={{display:'flex', alignItems:'stretch', gap: 0, borderBottom: `1px solid ${LT_DARK.line}`}}>
+    <div style={{
+      width: large ? 64 : 44, height: large ? 64 : 44,
+      background: hex,
+      flexShrink: 0,
+    }} />
+    <div style={{padding: '10px 14px', flex: 1, minWidth: 0}}>
+      <div style={{display:'flex', justifyContent:'space-between', alignItems:'baseline', gap: 8}}>
+        <span style={{fontSize: 12, color: LT_DARK.text, fontWeight: 500}}>{name}</span>
+        <span style={{fontSize: 10, fontFamily:"'JetBrains Mono', monospace", color: LT_DARK.bronze, letterSpacing:'0.06em'}}>{hex.toUpperCase()}</span>
+      </div>
+      <div style={{fontSize: 11, color: LT_DARK.textMute, marginTop: 2}}>{role}</div>
+    </div>
+  </div>
+);
+
+// Mini mockup rendered with palette applied
+const LtMockup = ({ palette }) => {
+  const bg = palette.swatches[0].hex;
+  const surf = palette.swatches[1].hex;
+  const surfHi = palette.swatches[2].hex;
+  const line = palette.swatches[3].hex;
+  const text = palette.swatches[4].hex;
+  const dim = palette.swatches[5].hex;
+  const accent = palette.primary.hex;
+  const success = palette.semantic[0].hex;
+
+  return (
+    <div style={{background: bg, padding: 20, borderTop: `1px solid ${line}`}}>
+      {/* header */}
+      <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', paddingBottom: 14, borderBottom: `1px solid ${line}`}}>
+        <span style={{
+          fontFamily: "'Fraunces', serif", fontSize: 15, fontWeight: 400,
+          color: text, display:'inline-flex', alignItems:'baseline', gap: 5,
+        }}>
+          Lithic
+          <span style={{fontFamily:"'JetBrains Mono', monospace", fontSize: 7, letterSpacing:'0.18em', color: accent, transform:'translateY(-3px)'}}>AI</span>
+        </span>
+        <div style={{display:'flex', gap: 12, fontSize: 9, color: dim, fontFamily:"'Inter', sans-serif"}}>
+          <span>Inicio</span><span style={{color: accent}}>Analizar</span><span>Base</span><span>Informe</span>
+        </div>
+      </div>
+      {/* body */}
+      <div style={{marginTop: 16}}>
+        <div style={{fontFamily:"'JetBrains Mono', monospace", fontSize: 7, letterSpacing:'0.2em', color: accent, textTransform:'uppercase'}}>Registro</div>
+        <div style={{fontFamily:"'Fraunces', serif", fontSize: 17, color: text, marginTop: 4, fontWeight: 300, letterSpacing:'-0.01em'}}>Base de datos</div>
+
+        <div style={{marginTop: 14, padding: '10px 12px', background: surf, border:`1px solid ${line}`}}>
+          <div style={{display:'flex', justifyContent:'space-between', fontSize: 9, color: dim, marginBottom: 6}}>
+            <span>Completitud</span><span style={{color: accent, fontFamily:"'JetBrains Mono', monospace"}}>73%</span>
+          </div>
+          <div style={{height: 2, background: line, position:'relative'}}>
+            <div style={{position:'absolute', inset: 0, width: '73%', background: accent}} />
+          </div>
+          <div style={{marginTop: 12, display:'grid', gap: 5}}>
+            {[['Clasificación', 100, success],['Talón', 0, palette.semantic[2].hex],['Cara Dorsal', 100, success],['Dimensiones', 100, success],['Tecnología', 75, accent]].map(([l, p, c]) => (
+              <div key={l} style={{display:'flex', alignItems:'center', gap: 6, fontSize: 8}}>
+                <span style={{color: dim, width: 56}}>{l}</span>
+                <div style={{flex: 1, height: 2, background: line, position:'relative'}}>
+                  <div style={{position:'absolute', inset:0, width:`${p}%`, background: c}} />
+                </div>
+                <span style={{color: c, fontFamily:"'JetBrains Mono', monospace", width: 24, textAlign:'right'}}>{p}%</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div style={{marginTop: 12, display:'flex', gap: 8}}>
+          <div style={{flex:1, padding: '7px 10px', background: surf, border:`1px solid ${line}`, fontSize: 9, color: dim, textAlign:'center'}}>Exportar Excel</div>
+          <div style={{flex:1, padding: '7px 10px', background: accent, color: bg, fontSize: 9, fontWeight: 600, textAlign:'center'}}>+ Agregar pieza</div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const LtPaletteCard = ({ p }) => (
+  <div style={{
+    border: `1px solid ${p.recommended ? 'rgba(200,149,108,0.45)' : LT_DARK.line}`,
+    background: p.recommended ? 'linear-gradient(180deg, rgba(200,149,108,0.04), transparent 30%)' : 'transparent',
+    position:'relative',
+    display:'flex', flexDirection:'column',
+  }}>
+    {p.recommended && (
+      <div style={{position:'absolute', top: -1, right: -1, background: LT_DARK.bronze, color:'#1a1208',
+        padding:'5px 10px', fontFamily:"'JetBrains Mono', monospace", fontSize: 9, letterSpacing:'0.16em', textTransform:'uppercase', fontWeight: 600}}>
+        Recomendada
+      </div>
+    )}
+    {/* header */}
+    <div style={{padding: '26px 26px 20px'}}>
+      <div style={{display:'flex', alignItems:'baseline', gap: 10}}>
+        <LtEyebrow size={10} color={LT_DARK.textMute}>Opción {p.id}</LtEyebrow>
+      </div>
+      <h3 style={{fontFamily:"'Fraunces', serif", fontWeight: 300, fontSize: 32, letterSpacing:'-0.02em', margin:'8px 0 4px', color: LT_DARK.text}}>{p.name}</h3>
+      <div style={{fontSize: 13, fontStyle:'italic', color: LT_DARK.bronze, fontFamily:"'Fraunces', serif"}}>{p.tagline}</div>
+      <p style={{fontSize: 12, color: LT_DARK.textDim, lineHeight: 1.6, margin:'16px 0 0', minHeight: 96}}>{p.description}</p>
+    </div>
+
+    {/* primary swatch huge */}
+    <div style={{
+      background: p.primary.hex, height: 84,
+      display:'flex', alignItems:'flex-end', padding: '12px 16px',
+      color: p.id === 'B' ? '#08090b' : '#1a1208',
+    }}>
+      <div>
+        <div style={{fontFamily:"'JetBrains Mono', monospace", fontSize: 10, letterSpacing:'0.14em', opacity: 0.7}}>PRIMARIO</div>
+        <div style={{display:'flex', alignItems:'baseline', gap: 10, marginTop: 2}}>
+          <span style={{fontFamily:"'Fraunces', serif", fontSize: 18, fontWeight: 500}}>{p.primary.name}</span>
+          <span style={{fontFamily:"'JetBrains Mono', monospace", fontSize: 11}}>{p.primary.hex.toUpperCase()}</span>
+        </div>
+      </div>
+    </div>
+
+    {/* neutrals */}
+    <div style={{borderTop: `1px solid ${LT_DARK.line}`}}>
+      {p.swatches.map(s => <LtSwatch key={s.name} {...s} />)}
+    </div>
+
+    {/* semantic row */}
+    <div style={{display:'grid', gridTemplateColumns:'repeat(3, 1fr)', gap: 0}}>
+      {p.semantic.map((s, i) => (
+        <div key={s.name} style={{
+          padding: '14px 14px 16px',
+          background: s.hex,
+          color: '#0a0a0b',
+          borderRight: i < 2 ? `1px solid rgba(0,0,0,0.12)` : 'none',
+        }}>
+          <div style={{fontSize: 10, fontFamily:"'JetBrains Mono', monospace", letterSpacing:'0.14em', opacity: 0.7}}>{s.name.toUpperCase()}</div>
+          <div style={{fontFamily:"'Fraunces', serif", fontSize: 15, marginTop: 3}}>{s.hex.toUpperCase()}</div>
+          <div style={{fontSize: 10, opacity: 0.75, marginTop: 2}}>{s.note}</div>
+        </div>
+      ))}
+    </div>
+
+    {/* mockup */}
+    <LtMockup palette={p} />
+  </div>
+);
+
+const LtPalettes = () => (
+  <LtFrame>
+    <LtArtboardHead
+      eyebrow="Paso 02 · Paleta de color"
+      title="Cuatro direcciones, un mismo chasis."
+      lead="Todas parten del tema oscuro actual. Lo que cambia es el acento y el tono de los neutros. Debajo de cada paleta, un mini-mockup de la vista 'Base de datos' con esa paleta aplicada — comparación directa con lo que ya usa la app."
+    />
+
+    <div style={{display:'grid', gridTemplateColumns:'repeat(2, 1fr)', gap: 28, marginBottom: 48}}>
+      {LT_PALETTES.map(p => <LtPaletteCard key={p.id} p={p} />)}
+    </div>
+
+    <LtDivider style={{marginBottom: 32}} />
+
+    <div style={{display:'grid', gridTemplateColumns:'1fr 1.4fr', gap: 56}}>
+      <div>
+        <LtEyebrow>Mi recomendación</LtEyebrow>
+        <p style={{fontSize: 15, color: LT_DARK.text, lineHeight: 1.7, marginTop: 18}}>
+          <strong style={{color: LT_DARK.bronze}}>Opción A — Bronce Calibrado</strong>.
+          El bronce #c8956c ya construyó carácter en el producto; cambiarlo por sílex o gris neutro es tirar equity acumulado.
+          Los ajustes son mínimos: un tono de superficie intermedio para darle profundidad, verde salvia en lugar de verde neón, y labels con más contraste.
+        </p>
+        <p style={{fontSize: 13, color: LT_DARK.textDim, lineHeight: 1.65, marginTop: 16}}>
+          B y D son válidas si querés una marca más universal/Linear. C es para quien quiera sentirse más "cuaderno de campo" que "producto tech".
+        </p>
+      </div>
+      <div>
+        <LtEyebrow>Test de accesibilidad · WCAG AA</LtEyebrow>
+        <div style={{marginTop: 18, border: `1px solid ${LT_DARK.line}`}}>
+          {[
+            ['A · Bronce', 'Texto hueso sobre negro', '14.1:1', 'AAA'],
+            ['A · Bronce', 'Bronce sobre negro', '6.9:1', 'AA'],
+            ['B · Sílex', 'Sílex sobre negro', '7.2:1', 'AA'],
+            ['C · Ocre', 'Ocre sobre negro', '5.8:1', 'AA'],
+            ['D · Lab', 'Bronce puro sobre negro', '7.8:1', 'AA'],
+          ].map(([pal, combo, ratio, grade]) => (
+            <div key={combo} style={{display:'grid', gridTemplateColumns:'1fr 1.3fr 60px 50px', padding:'10px 14px', borderBottom: `1px solid ${LT_DARK.line}`, fontSize: 12, alignItems:'center'}}>
+              <span style={{color: LT_DARK.textMute, fontFamily:"'JetBrains Mono', monospace", fontSize: 10}}>{pal}</span>
+              <span style={{color: LT_DARK.textDim}}>{combo}</span>
+              <span style={{fontFamily:"'JetBrains Mono', monospace", color: LT_DARK.text}}>{ratio}</span>
+              <span style={{fontFamily:"'JetBrains Mono', monospace", color: LT_DARK.green, fontSize: 10}}>{grade}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  </LtFrame>
+);
+
+window.LtPalettes = LtPalettes;
+window.LT_PALETTES = LT_PALETTES;
+
+
+// PASO 3 — Tipografía. Tres combinaciones.
+
+const LT_TYPE_COMBOS = [
+  {
+    id: 'A',
+    name: 'Fraunces × Inter × JetBrains Mono',
+    tagline: 'El sistema actual, ya maduro.',
+    recommended: true,
+    display: { family: 'Fraunces', weight: 300, style: 'normal', cssStack: "'Fraunces', serif" },
+    body: { family: 'Inter', weight: 400, style: 'normal', cssStack: "'Inter', sans-serif" },
+    mono: { family: 'JetBrains Mono', weight: 400, style: 'normal', cssStack: "'JetBrains Mono', monospace" },
+    reasons: [
+      'Fraunces tiene opsz variable: se afina a 72pt y se engorda a 14pt automáticamente.',
+      'Inter es el workhorse más legible en UI densa dark-mode. Coincide con Linear/Vercel.',
+      'JetBrains Mono es la mono más respetada por developers y por academia (mejor que IBM Plex Mono en tablas).',
+    ],
+    against: 'Inter está muy usado. Se siente "default moderno". Combo seguro, no distintivo.',
+  },
+  {
+    id: 'B',
+    name: 'Source Serif × IBM Plex Sans × IBM Plex Mono',
+    tagline: 'Ensamblado IBM, peso editorial.',
+    display: { family: 'Source Serif 4', weight: 400, style: 'normal', cssStack: "'Source Serif 4', serif" },
+    body: { family: 'IBM Plex Sans', weight: 400, style: 'normal', cssStack: "'IBM Plex Sans', sans-serif" },
+    mono: { family: 'IBM Plex Mono', weight: 400, style: 'normal', cssStack: "'IBM Plex Mono', monospace" },
+    reasons: [
+      'Source Serif se siente más académico, más "journal". Menos caracter, más autoridad.',
+      'IBM Plex fue diseñado para productos técnicos con peso institucional.',
+      'Sistema totalmente coherente (misma familia para sans y mono).',
+    ],
+    against: 'Más conservador. Pierde el brillo contemporáneo de Fraunces. Se siente 2019.',
+  },
+  {
+    id: 'C',
+    name: 'EB Garamond × Geist × Geist Mono',
+    tagline: 'Museo digital. Lo más distintivo.',
+    display: { family: 'EB Garamond', weight: 500, style: 'normal', cssStack: "'EB Garamond', serif" },
+    body: { family: 'Geist', weight: 400, style: 'normal', cssStack: "'Geist', sans-serif" },
+    mono: { family: 'Geist Mono', weight: 400, style: 'normal', cssStack: "'Geist Mono', monospace" },
+    reasons: [
+      'Garamond tiene pedigrí académico de 400 años. Instantáneamente legítimo.',
+      'Geist (Vercel) es la sans moderna más cuidada de 2024+. Neutral pero con carácter.',
+      'Combo crea tensión deliberada: lo antiguo (Garamond) × lo nuevo (Geist). Es el concepto del producto.',
+    ],
+    against: 'Garamond es más delicado; necesita +1 paso de tamaño vs. Fraunces para pesar igual. Requiere disciplina.',
+  },
+];
+
+const LtTypeSample = ({ combo }) => {
+  const d = combo.display, b = combo.body, m = combo.mono;
+  return (
+    <div style={{background: LT_DARK.surface, border:`1px solid ${LT_DARK.line}`, padding: '36px 36px 32px'}}>
+      {/* display */}
+      <div style={{fontFamily: d.cssStack, fontWeight: d.weight, fontSize: 68, lineHeight: 0.98, letterSpacing:'-0.025em', color: LT_DARK.text, marginBottom: 4}}>
+        Base de datos<br/>
+        <span style={{fontStyle:'italic', color: LT_DARK.bronze}}>del proyecto</span>
+      </div>
+      <div style={{fontSize: 10, fontFamily: m.cssStack, color: LT_DARK.textMute, letterSpacing:'0.14em', textTransform:'uppercase', marginTop: 24}}>
+        Display · {d.family} {d.weight}
+      </div>
+
+      <div style={{height: 1, background: LT_DARK.line, margin: '28px 0'}} />
+
+      {/* body */}
+      <p style={{fontFamily: b.cssStack, fontWeight: b.weight, fontSize: 15, lineHeight: 1.6, color: LT_DARK.text, margin: 0, maxWidth: 520}}>
+        El análisis tecno-morfológico del material lítico fue realizado siguiendo los criterios tipológicos propuestos por Andrefsky (2005), asistido por herramientas de visión computacional para la clasificación inicial, con revisión y corrección por parte del arqueólogo responsable.
+      </p>
+      <div style={{fontSize: 10, fontFamily: m.cssStack, color: LT_DARK.textMute, letterSpacing:'0.14em', textTransform:'uppercase', marginTop: 20}}>
+        Body · {b.family} {b.weight}
+      </div>
+
+      <div style={{height: 1, background: LT_DARK.line, margin: '28px 0'}} />
+
+      {/* mono */}
+      <div style={{display:'grid', gridTemplateColumns:'80px 1fr 80px', gap: 0, fontFamily: m.cssStack, fontSize: 13, border: `1px solid ${LT_DARK.line}`}}>
+        {[
+          ['L-0001', 'Lasca · Sílex · Beige rosáceo', '79%'],
+          ['L-0002', 'Lasca · Sílex · Grisáceo',     '79%'],
+          ['L-0003', 'Lasca · Sílex · Grisáceo',     '79%'],
+          ['L-0004', 'Desecho · Cortical',           '56%'],
+        ].map(([id, desc, pct], i) => (
+          <React.Fragment key={id}>
+            <div style={{padding:'10px 14px', color: LT_DARK.bronze, borderBottom: i < 3 ? `1px solid ${LT_DARK.line}` : 'none'}}>{id}</div>
+            <div style={{padding:'10px 14px', color: LT_DARK.textDim, borderBottom: i < 3 ? `1px solid ${LT_DARK.line}` : 'none'}}>{desc}</div>
+            <div style={{padding:'10px 14px', color: pct === '56%' ? LT_DARK.red : LT_DARK.text, textAlign:'right', borderBottom: i < 3 ? `1px solid ${LT_DARK.line}` : 'none'}}>{pct}</div>
+          </React.Fragment>
+        ))}
+      </div>
+      <div style={{fontSize: 10, fontFamily: m.cssStack, color: LT_DARK.textMute, letterSpacing:'0.14em', textTransform:'uppercase', marginTop: 16}}>
+        Mono · {m.family} {m.weight} · Para IDs, métricas, logs, timestamps
+      </div>
+    </div>
+  );
+};
+
+const LtTypeCard = ({ c }) => (
+  <div style={{
+    border: `1px solid ${c.recommended ? 'rgba(200,149,108,0.45)' : LT_DARK.line}`,
+    background: c.recommended ? 'linear-gradient(180deg, rgba(200,149,108,0.04), transparent 30%)' : 'transparent',
+    position:'relative',
+  }}>
+    {c.recommended && (
+      <div style={{position:'absolute', top: -1, right: -1, background: LT_DARK.bronze, color:'#1a1208',
+        padding:'5px 10px', fontFamily:"'JetBrains Mono', monospace", fontSize: 9, letterSpacing:'0.16em', textTransform:'uppercase', fontWeight: 600}}>
+        Recomendada
+      </div>
+    )}
+    <div style={{padding: '26px 30px 22px'}}>
+      <LtEyebrow size={10} color={LT_DARK.textMute}>Combinación {c.id}</LtEyebrow>
+      <h3 style={{fontFamily:"'Fraunces', serif", fontWeight: 300, fontSize: 28, letterSpacing:'-0.02em', margin:'8px 0 4px', color: LT_DARK.text}}>{c.name}</h3>
+      <div style={{fontSize: 13, fontStyle:'italic', color: LT_DARK.bronze, fontFamily:"'Fraunces', serif"}}>{c.tagline}</div>
+    </div>
+
+    <LtTypeSample combo={c} />
+
+    <div style={{padding: '22px 30px 28px', borderTop: `1px solid ${LT_DARK.line}`}}>
+      <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap: 28}}>
+        <div>
+          <LtEyebrow size={9}>A favor</LtEyebrow>
+          <ul style={{margin:'10px 0 0', padding:'0 0 0 16px', fontSize: 12, color: LT_DARK.textDim, lineHeight: 1.6}}>
+            {c.reasons.map(r => <li key={r} style={{marginBottom: 6}}>{r}</li>)}
+          </ul>
+        </div>
+        <div>
+          <LtEyebrow size={9} color={LT_DARK.red}>Tradeoff</LtEyebrow>
+          <p style={{margin:'10px 0 0', fontSize: 12, color: LT_DARK.textDim, lineHeight: 1.6}}>{c.against}</p>
+        </div>
+      </div>
+    </div>
+  </div>
+);
+
+const LtScaleRow = ({ label, px, lh, weight, family, stack, style = 'normal', sample }) => (
+  <div style={{display:'grid', gridTemplateColumns:'110px 80px 1fr', gap: 24, padding:'14px 0', borderBottom: `1px solid ${LT_DARK.line}`, alignItems:'baseline'}}>
+    <div>
+      <div style={{fontSize: 11, fontFamily:"'JetBrains Mono', monospace", color: LT_DARK.bronze, letterSpacing:'0.08em'}}>{label}</div>
+      <div style={{fontSize: 10, fontFamily:"'JetBrains Mono', monospace", color: LT_DARK.textMute, marginTop: 2}}>{family} · {weight}</div>
+    </div>
+    <div style={{fontFamily:"'JetBrains Mono', monospace", fontSize: 11, color: LT_DARK.textDim}}>
+      {px}/{lh}
+    </div>
+    <div style={{fontFamily: stack, fontWeight: weight, fontStyle: style, fontSize: px, lineHeight: lh / px, color: LT_DARK.text, letterSpacing: px > 36 ? '-0.02em' : '-0.005em'}}>
+      {sample}
+    </div>
+  </div>
+);
+
+const LtTypography = () => (
+  <LtFrame>
+    <LtArtboardHead
+      eyebrow="Paso 03 · Tipografía"
+      title="Tres tríos. Serif display, sans body, mono data."
+      lead="Los tres son solo Google Fonts. Todos usan tres fuentes con misma función: display para títulos, sans para UI densa, mono para IDs/métricas/labels técnicos. La recomendada mantiene el sistema actual; las otras dos exploran dirección editorial o dirección moderno-estricta."
+    />
+
+    <div style={{display:'grid', gridTemplateColumns:'1fr', gap: 28, marginBottom: 56}}>
+      {LT_TYPE_COMBOS.map(c => <LtTypeCard key={c.id} c={c} />)}
+    </div>
+
+    <LtDivider style={{marginBottom: 40}} />
+
+    <div>
+      <LtEyebrow>Escala tipográfica propuesta (combinación A)</LtEyebrow>
+      <div style={{marginTop: 20, maxWidth: 1000}}>
+        <LtScaleRow label="Hero" px={96} lh={100} weight={300} family="Fraunces" stack="'Fraunces', serif" sample="Lithic AI" />
+        <LtScaleRow label="H1" px={56} lh={62} weight={300} family="Fraunces" stack="'Fraunces', serif" sample="Base de datos del proyecto" />
+        <LtScaleRow label="H2" px={36} lh={44} weight={300} family="Fraunces" stack="'Fraunces', serif" sample="Informe final de rescate" />
+        <LtScaleRow label="H3" px={22} lh={30} weight={400} family="Fraunces" stack="'Fraunces', serif" sample="Identificación del proyecto" />
+        <LtScaleRow label="Body L" px={17} lh={28} weight={400} family="Inter" stack="'Inter', sans-serif" sample="El análisis tecno-morfológico siguió Andrefsky (2005)." />
+        <LtScaleRow label="Body" px={15} lh={24} weight={400} family="Inter" stack="'Inter', sans-serif" sample="Clasificación asistida por visión computacional, auditada manualmente." />
+        <LtScaleRow label="Body S" px={13} lh={20} weight={400} family="Inter" stack="'Inter', sans-serif" sample="Categoría dominante: Lasca · Materia dominante: Sílex" />
+        <LtScaleRow label="Label" px={11} lh={16} weight={500} family="JetBrains Mono" stack="'JetBrains Mono', monospace" sample="REGISTRO · TOTAL PIEZAS · COMPLETITUD" />
+        <LtScaleRow label="Data" px={13} lh={18} weight={400} family="JetBrains Mono" stack="'JetBrains Mono', monospace" sample="L-0001 · 85 × 70 × 25 mm · 73%" />
+      </div>
+    </div>
+  </LtFrame>
+);
+
+window.LtTypography = LtTypography;
+window.LT_TYPE_COMBOS = LT_TYPE_COMBOS;
+
+
+// Root mount. Wraps everything in a DCCanvas with DCSections + DCArtboards.
+
+function App() {
+  const { DesignCanvas, DCSection, DCArtboard } = window;
+  return (
+    <DesignCanvas>
+      <DCSection id="intro" title="00 · Brief">
+        <DCArtboard id="intro" label="Brief del director creativo" width={1400} height={900}>
+          <LtIntro />
+        </DCArtboard>
+      </DCSection>
+
+      <DCSection id="personality" title="01 · Personalidad de marca">
+        <DCArtboard id="personality" label="Arquetipos, tono, valores, do's & don'ts" width={1600} height={1100}>
+          <LtPersonality />
+        </DCArtboard>
+      </DCSection>
+
+      <DCSection id="palettes" title="02 · Paleta de color">
+        <DCArtboard id="palettes" label="Cuatro paletas, cada una con mini-mockup" width={1700} height={2600}>
+          <LtPalettes />
+        </DCArtboard>
+      </DCSection>
+
+      <DCSection id="typography" title="03 · Tipografía">
+        <DCArtboard id="typography" label="Tres combinaciones + escala propuesta" width={1500} height={3200}>
+          <LtTypography />
+        </DCArtboard>
+      </DCSection>
+    </DesignCanvas>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+
+</script>
+</body></html>

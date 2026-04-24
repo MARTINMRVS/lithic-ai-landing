@@ -1,0 +1,51 @@
+// tokens.css — Lithic AI v1.0
+// Copiá este archivo a tu webapp y usá var(--lt-*) en todos los estilos.
+:root {
+  /* color · base */
+  --lt-bg: #0a0a0b;
+  --lt-surface: #121214;
+  --lt-surface-hi: #1a1a1e;
+  --lt-line: #26262b;
+  --lt-line-hi: #35353c;
+
+  /* color · text */
+  --lt-text: #e8e6e1;
+  --lt-text-dim: #a6a29a;
+  --lt-text-mute: #6b6860;
+
+  /* color · acento */
+  --lt-bronze: #c8956c;
+  --lt-bronze-hi: #d9a684;
+  --lt-bronze-soft: rgba(200,149,108,0.12);
+
+  /* color · semántico */
+  --lt-success: #9cbf8a;
+  --lt-warn: #d9a24f;
+  --lt-error: #d97c7c;
+
+  /* type · familias */
+  --lt-font-display: 'Fraunces', serif;
+  --lt-font-body: 'Inter', sans-serif;
+  --lt-font-mono: 'JetBrains Mono', monospace;
+
+  /* type · escala (size / line-height) */
+  --lt-size-hero: 96px;   --lt-lh-hero: 100px;
+  --lt-size-h1: 56px;     --lt-lh-h1: 62px;
+  --lt-size-h2: 36px;     --lt-lh-h2: 44px;
+  --lt-size-h3: 22px;     --lt-lh-h3: 30px;
+  --lt-size-body-l: 17px; --lt-lh-body-l: 28px;
+  --lt-size-body: 15px;   --lt-lh-body: 24px;
+  --lt-size-body-s: 13px; --lt-lh-body-s: 20px;
+  --lt-size-label: 11px;  --lt-lh-label: 16px;
+
+  /* espacio · 4 / 8 grid */
+  --lt-s-1: 4px;
+  --lt-s-2: 8px;
+  --lt-s-3: 16px;
+  --lt-s-4: 24px;
+  --lt-s-5: 40px;
+  --lt-s-6: 64px;
+
+  /* radio · cero. Todo cuadrado. */
+  --lt-radius: 0;
+}
